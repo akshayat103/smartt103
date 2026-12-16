@@ -108,3 +108,4 @@ npm run lint
 - [ ] WhatsApp Webhook verified with `WHATSAPP_APP_SECRET` signature check active
 - [ ] Initial Troop Knowledge sync triggered from `/assistant`
 - [ ] Automated tests (`npm test`), `npm run typecheck`, and `npm run build` pass
+
