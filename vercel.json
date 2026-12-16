@@ -7,11 +7,7 @@
     },
     {
       "path": "/api/cron/google-drive-sync",
-      "schedule": "0 */6 * * *"
-    },
-    {
-      "path": "/api/cron/whatsapp-summary",
-      "schedule": "0 * * * *"
+      "schedule": "0 6 * * *"
     }
   ]
 }
