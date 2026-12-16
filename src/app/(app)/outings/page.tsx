@@ -1,0 +1,238 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
+import { Plus, Calendar, MapPin, Users } from "lucide-react";
+import { Badge, EmptyState } from "@/components/ui";
+
+interface OutingRow {
+  id: string;
+  name: string;
+  outing_type: string;
+  start_date: string;
+  end_date: string;
+  location: string | null;
+  expected_attendance: number;
+  patrol_count: number;
+  status: string;
+  outing_inventory?: Array<{ id: string }>;
+}
+
+export default function OutingsPage() {
+  const [outings, setOutings] = useState<OutingRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showAdd, setShowAdd] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [form, setForm] = useState({
+    name: "",
+    outing_type: "campout",
+    description: "",
+    start_date: "",
+    end_date: "",
+    location: "",
+    patrol_count: 2,
+    expected_attendance: 20,
+  });
+
+  async function loadOutings() {
+    setLoading(true);
+    const res = await fetch("/api/outings");
+    const data = await res.json();
+    setOutings(data.outings ?? []);
+    setLoading(false);
+  }
+
+  useEffect(() => {
+    loadOutings();
+  }, []);
+
+  async function handleCreate(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    const res = await fetch("/api/outings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...form,
+        patrol_count: Number(form.patrol_count),
+        expected_attendance: Number(form.expected_attendance),
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || "Failed to create outing");
+      return;
+    }
+    setShowAdd(false);
+    loadOutings();
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-bold text-slate-900">Outings & Campouts</h2>
+          <p className="text-sm text-slate-500">
+            Plan troop trips, assign equipment checklists, and track checkout/return.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowAdd(true)}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-800"
+        >
+          <Plus className="h-4 w-4" />
+          New Outing
+        </button>
+      </div>
+
+      {loading ? (
+        <div className="text-sm text-slate-500">Loading outings...</div>
+      ) : outings.length === 0 ? (
+        <EmptyState
+          title="No outings planned yet"
+          description="Create your first campout, hike, or backpacking trip."
+        />
+      ) : (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {outings.map((o) => (
+            <Link
+              key={o.id}
+              href={`/outings/${o.id}`}
+              className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-emerald-500"
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <Badge variant="blue">{o.outing_type}</Badge>
+                  <Badge variant={o.status === "completed" ? "green" : "amber"}>
+                    {o.status}
+                  </Badge>
+                </div>
+                <h3 className="mt-3 text-lg font-semibold text-slate-900">{o.name}</h3>
+                <div className="mt-3 space-y-1.5 text-xs text-slate-600">
+                  <div className="flex items-center gap-1.5">
+                    <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                    {o.start_date} to {o.end_date}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <MapPin className="h-3.5 w-3.5 text-slate-400" />
+                    {o.location || "Location TBD"}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Users className="h-3.5 w-3.5 text-slate-400" />
+                    {o.expected_attendance} expected • {o.patrol_count} patrol(s)
+                  </div>
+                </div>
+              </div>
+              <div className="mt-4 border-t border-slate-100 pt-3 text-xs font-medium text-emerald-700">
+                {o.outing_inventory?.length ?? 0} equipment checklist item(s) →
+              </div>
+            </Link>
+          ))}
+        </div>
+      )}
+
+      {showAdd && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <form
+            onSubmit={handleCreate}
+            className="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl space-y-4"
+          >
+            <h3 className="text-lg font-bold text-slate-900">Create Outing</h3>
+            {error && <p className="text-sm text-rose-600">{error}</p>}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-slate-700">Outing Name *</label>
+                <input
+                  required
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700">Type</label>
+                <select
+                  value={form.outing_type}
+                  onChange={(e) => setForm({ ...form, outing_type: e.target.value })}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                >
+                  <option value="campout">Campout</option>
+                  <option value="hike">Hike</option>
+                  <option value="backpacking">Backpacking</option>
+                  <option value="service_project">Service Project</option>
+                  <option value="meeting">Meeting</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700">Location</label>
+                <input
+                  value={form.location}
+                  onChange={(e) => setForm({ ...form, location: e.target.value })}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700">Start Date *</label>
+                <input
+                  type="date"
+                  required
+                  value={form.start_date}
+                  onChange={(e) => setForm({ ...form, start_date: e.target.value })}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700">End Date *</label>
+                <input
+                  type="date"
+                  required
+                  value={form.end_date}
+                  onChange={(e) => setForm({ ...form, end_date: e.target.value })}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700">Patrols</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={form.patrol_count}
+                  onChange={(e) => setForm({ ...form, patrol_count: Number(e.target.value) })}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700">Expected Attendance</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={form.expected_attendance}
+                  onChange={(e) =>
+                    setForm({ ...form, expected_attendance: Number(e.target.value) })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowAdd(false)}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white"
+              >
+                Create Outing
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

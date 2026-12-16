@@ -1,0 +1,305 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { HardDrive, RefreshCw, Folder, FileText, Trash2, Plus } from "lucide-react";
+import { Badge } from "@/components/ui";
+
+interface DriveConnection {
+  id: string;
+  google_email: string;
+  status: string;
+  last_sync_at: string | null;
+  last_error: string | null;
+}
+
+interface DriveSource {
+  id: string;
+  connection_id: string;
+  drive_file_id: string;
+  name: string;
+  source_type: string;
+  sync_status: string;
+  last_synced_at: string | null;
+  last_error: string | null;
+}
+
+interface DriveJob {
+  id: string;
+  trigger_type: string;
+  status: string;
+  files_scanned: number;
+  files_updated: number;
+  files_deleted: number;
+  error_message: string | null;
+  started_at: string;
+}
+
+interface DriveBrowserItem {
+  id: string;
+  name: string;
+  mimeType: string;
+  webViewLink: string | null;
+  sourceType: "folder" | "document" | "spreadsheet" | "file";
+}
+
+export default function GoogleDrivePage() {
+  const [connections, setConnections] = useState<DriveConnection[]>([]);
+  const [sources, setSources] = useState<DriveSource[]>([]);
+  const [jobs, setJobs] = useState<DriveJob[]>([]);
+  const [browserFiles, setBrowserFiles] = useState<DriveBrowserItem[]>([]);
+  const [activeConnId, setActiveConnId] = useState<string>("");
+  const [syncing, setSyncing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function load() {
+    const res = await fetch("/api/google-drive/sources");
+    const data = await res.json();
+    setConnections(data.connections ?? []);
+    setSources(data.sources ?? []);
+    setJobs(data.jobs ?? []);
+    if (data.connections?.[0]?.id && !activeConnId) {
+      setActiveConnId(data.connections[0].id);
+    }
+  }
+
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function handleConnect() {
+    const res = await fetch("/api/google-drive/auth");
+    const data = await res.json();
+    if (data.url) {
+      window.location.href = data.url;
+    } else {
+      setError(data.error || "Failed to initiate Google Drive OAuth");
+    }
+  }
+
+  async function browseFolder(folderId = "root") {
+    if (!activeConnId) return;
+    setError(null);
+    const res = await fetch(
+      `/api/google-drive/files?connectionId=${activeConnId}&folderId=${folderId}`
+    );
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || "Failed to list Drive files");
+      return;
+    }
+    setBrowserFiles(data.files ?? []);
+  }
+
+  async function addSource(file: DriveBrowserItem) {
+    if (!activeConnId) return;
+    await fetch("/api/google-drive/sources", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        connection_id: activeConnId,
+        drive_file_id: file.id,
+        name: file.name,
+        mime_type: file.mimeType,
+        source_type: file.sourceType,
+        web_view_link: file.webViewLink,
+      }),
+    });
+    load();
+  }
+
+  async function removeSource(id: string) {
+    await fetch(`/api/google-drive/sources?id=${id}`, { method: "DELETE" });
+    load();
+  }
+
+  async function handleSync() {
+    if (!activeConnId) return;
+    setSyncing(true);
+    setError(null);
+    const res = await fetch("/api/google-drive/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ connectionId: activeConnId }),
+    });
+    const data = await res.json();
+    if (!res.ok) setError(data.error || "Sync failed");
+    setSyncing(false);
+    load();
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-bold text-slate-900">Google Drive Integration</h2>
+          <p className="text-sm text-slate-500">
+            Selectively authorize folders, Google Docs, and Google Sheets using read-only OAuth 2.0 scope.
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={handleConnect}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            <HardDrive className="h-4 w-4" />
+            Connect Google Drive
+          </button>
+          {activeConnId && (
+            <button
+              type="button"
+              onClick={handleSync}
+              disabled={syncing}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+            >
+              <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} />
+              {syncing ? "Syncing..." : "Sync Now"}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {error && <div className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
+
+      {/* Connected Accounts */}
+      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+        <h3 className="font-semibold text-slate-900 mb-3">Connected Accounts</h3>
+        {connections.length === 0 ? (
+          <p className="text-sm text-slate-500">No Google Drive account connected yet.</p>
+        ) : (
+          <div className="space-y-2">
+            {connections.map((c) => (
+              <div
+                key={c.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 p-3"
+              >
+                <div>
+                  <p className="text-sm font-medium text-slate-900">{c.google_email}</p>
+                  <p className="text-xs text-slate-500">
+                    Last sync: {c.last_sync_at ? new Date(c.last_sync_at).toLocaleString() : "Never"}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge variant={c.status === "connected" ? "green" : "red"}>{c.status}</Badge>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveConnId(c.id);
+                      browseFolder("root");
+                    }}
+                    className="rounded-lg border border-slate-300 px-3 py-1 text-xs font-medium hover:bg-slate-50"
+                  >
+                    Browse Drive
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Drive Browser */}
+      {browserFiles.length > 0 && (
+        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+          <h3 className="font-semibold text-slate-900 mb-3">Browse & Select Files / Folders</h3>
+          <div className="divide-y divide-slate-100">
+            {browserFiles.map((f) => (
+              <div key={f.id} className="flex items-center justify-between py-2 text-sm">
+                <div className="flex items-center gap-2">
+                  {f.sourceType === "folder" ? (
+                    <Folder className="h-4 w-4 text-amber-500" />
+                  ) : (
+                    <FileText className="h-4 w-4 text-sky-600" />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => f.sourceType === "folder" && browseFolder(f.id)}
+                    className={f.sourceType === "folder" ? "font-medium hover:underline" : ""}
+                  >
+                    {f.name}
+                  </button>
+                  <Badge variant="slate">{f.sourceType}</Badge>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => addSource(f)}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:underline"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Authorize for Sync
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Configured Sources & Sync History */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+          <h3 className="font-semibold text-slate-900 mb-3">Authorized Sync Sources</h3>
+          <div className="divide-y divide-slate-100 text-sm">
+            {sources.length === 0 ? (
+              <p className="text-slate-500">No folders or files selected yet.</p>
+            ) : (
+              sources.map((s) => (
+                <div key={s.id} className="flex items-center justify-between py-2.5">
+                  <div>
+                    <p className="font-medium text-slate-900">{s.name}</p>
+                    <p className="text-xs text-slate-500">
+                      {s.source_type} • {s.sync_status}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => removeSource(s.id)}
+                    className="text-rose-600 hover:text-rose-700"
+                    title="Remove source"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        </section>
+
+        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+          <h3 className="font-semibold text-slate-900 mb-3">Synchronization History</h3>
+          <div className="divide-y divide-slate-100 text-xs">
+            {jobs.length === 0 ? (
+              <p className="text-sm text-slate-500">No sync jobs run yet.</p>
+            ) : (
+              jobs.map((j) => (
+                <div key={j.id} className="py-2.5 flex items-center justify-between">
+                  <div>
+                    <p className="font-medium text-slate-900">
+                      {j.trigger_type} sync • {new Date(j.started_at).toLocaleString()}
+                    </p>
+                    <p className="text-slate-500">
+                      Scanned {j.files_scanned}, Updated {j.files_updated}, Deleted {j.files_deleted}
+                    </p>
+                    {j.error_message && (
+                      <p className="text-rose-600 mt-0.5">{j.error_message}</p>
+                    )}
+                  </div>
+                  <Badge
+                    variant={
+                      j.status === "completed"
+                        ? "green"
+                        : j.status === "failed"
+                        ? "red"
+                        : "amber"
+                    }
+                  >
+                    {j.status}
+                  </Badge>
+                </div>
+              ))
+            )}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
