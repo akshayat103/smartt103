@@ -21,13 +21,19 @@ export async function getAuthContext(): Promise<AuthContext | null> {
   }
 
   const admin = createAdminClient();
-  const { data: profile } = await admin
+  const { data: profile, error: profileError } = await admin
     .from("users")
     .select("*")
     .eq("id", authUser.id)
     .single();
 
-  if (!profile) {
+  if (profileError || !profile) {
+    console.error("[getAuthContext] users lookup failed:", {
+      authUserId: authUser.id,
+      authEmail: authUser.email,
+      error: profileError?.message,
+      code: profileError?.code,
+    });
     return null;
   }
 

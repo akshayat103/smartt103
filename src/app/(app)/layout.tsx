@@ -10,7 +10,7 @@ export default async function AuthenticatedLayout({
 }) {
   const ctx = await getAuthContext();
   if (!ctx) {
-    redirect("/login");
+    redirect("/login?error=profile_lookup_failed_check_vercel_logs");
   }
 
   if (ctx.user.status !== "active") {
