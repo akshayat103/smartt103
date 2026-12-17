@@ -18,7 +18,7 @@ import {
   Compass,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { getHighestRoleLabel, hasAnyRole } from "@/lib/rbac";
+import { ALL_ROLES, getHighestRoleLabel, hasAnyRole } from "@/lib/rbac";
 import type { RoleName, UserProfile } from "@/lib/types";
 
 interface NavItem {
@@ -65,10 +65,27 @@ export function AppShell({
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [switchingRole, setSwitchingRole] = useState(false);
+
+  const isRealSuperAdmin =
+    user.real_roles?.includes("super_admin") ||
+    user.roles.includes("super_admin");
+  const currentViewRole: RoleName =
+    user.view_as_role ?? (user.roles[0] || "super_admin");
 
   const visibleNav = NAV_ITEMS.filter(
     (item) => !item.roles || hasAnyRole(user.roles, item.roles)
   );
+
+  async function handleRoleSwitch(nextRole: string) {
+    setSwitchingRole(true);
+    await fetch("/api/auth/view-as", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ role: nextRole }),
+    });
+    window.location.reload();
+  }
 
   async function handleSignOut() {
     const supabase = createClient();
@@ -199,6 +216,26 @@ export function AppShell({
               <Bot className="h-3.5 w-3.5" />
               Ask Assistant
             </Link>
+            {isRealSuperAdmin && (
+              <select
+                aria-label="Preview as role"
+                disabled={switchingRole}
+                value={currentViewRole}
+                onChange={(e) => handleRoleSwitch(e.target.value)}
+                className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                  user.view_as_role && user.view_as_role !== "super_admin"
+                    ? "border-amber-400 bg-amber-50 text-amber-900"
+                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                }`}
+                title="Super Admin: Preview portal as another role"
+              >
+                {ALL_ROLES.map((r) => (
+                  <option key={r.name} value={r.name}>
+                    View as: {r.label}
+                  </option>
+                ))}
+              </select>
+            )}
             <button
               type="button"
               onClick={handleSignOut}

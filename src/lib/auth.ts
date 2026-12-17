@@ -1,8 +1,11 @@
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { createClient } from "./supabase/server";
 import { createAdminClient } from "./supabase/admin";
-import { hasAnyRole, hasPermission } from "./rbac";
+import { ALL_ROLES, hasAnyRole, hasPermission } from "./rbac";
 import type { RoleName, UserProfile } from "./types";
+
+export const VIEW_AS_ROLE_COOKIE = "troophub_view_as_role";
 
 export interface AuthContext {
   user: UserProfile;
@@ -50,12 +53,32 @@ export async function getAuthContext(): Promise<AuthContext | null> {
     })
     .filter((r): r is RoleName => Boolean(r));
 
+  let effectiveRoles = roles;
+  let viewAsRole: RoleName | null = null;
+
+  if (roles.includes("super_admin")) {
+    try {
+      const cookieStore = await cookies();
+      const rawViewAs = cookieStore.get(VIEW_AS_ROLE_COOKIE)?.value as
+        | RoleName
+        | undefined;
+      if (rawViewAs && ALL_ROLES.some((r) => r.name === rawViewAs)) {
+        viewAsRole = rawViewAs;
+        effectiveRoles = [rawViewAs];
+      }
+    } catch {
+      // Ignore if cookies() is unavailable outside request context
+    }
+  }
+
   return {
     user: {
       ...profile,
-      roles,
+      roles: effectiveRoles,
+      real_roles: roles,
+      view_as_role: viewAsRole,
     } as UserProfile,
-    roles,
+    roles: effectiveRoles,
   };
 }
 

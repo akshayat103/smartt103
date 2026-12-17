@@ -33,6 +33,8 @@ export interface UserProfile {
   phone: string | null;
   status: UserStatus;
   roles: RoleName[];
+  real_roles?: RoleName[];
+  view_as_role?: RoleName | null;
   dashboard_preferences: Record<string, unknown>;
   notification_preferences: {
     in_app: boolean;
