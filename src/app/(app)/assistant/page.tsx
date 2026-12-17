@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Send, Bot, RefreshCw, ExternalLink, Plus } from "lucide-react";
 import type { Citation } from "@/lib/types";
 
@@ -32,6 +32,11 @@ export default function AssistantPage() {
   const [sending, setSending] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, sending]);
 
   async function loadSession(sessionId?: string) {
     const url = sessionId
@@ -219,6 +224,7 @@ export default function AssistantPage() {
           {error && (
             <div className="rounded-lg bg-rose-50 p-3 text-xs text-rose-700">{error}</div>
           )}
+          <div ref={messagesEndRef} />
         </div>
 
         <form
