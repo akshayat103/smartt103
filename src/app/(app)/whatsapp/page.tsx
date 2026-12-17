@@ -30,7 +30,8 @@ export default function WhatsAppPage() {
   const [generating, setGenerating] = useState(false);
   const [savingConfig, setSavingConfig] = useState(false);
   const [exportFile, setExportFile] = useState<File | null>(null);
-  const [exportChatName, setExportChatName] = useState("");
+  const [selectedGroup, setSelectedGroup] = useState("Troop 103 - All Parents");
+  const [newGroupName, setNewGroupName] = useState("");
   const [importing, setImporting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -98,18 +99,38 @@ export default function WhatsAppPage() {
     load();
   }
 
+  // Build unique group list starting with default "Troop 103 - All Parents"
+  const groupOptions = Array.from(
+    new Set([
+      "Troop 103 - All Parents",
+      ...summaries
+        .map((s) => {
+          const m = s.summary_text.match(/^\[([^\]]+)\]/);
+          return m ? m[1].trim() : null;
+        })
+        .filter((x): x is string => Boolean(x)),
+    ])
+  );
+
   async function handleImportExport(e: React.FormEvent) {
     e.preventDefault();
     if (!exportFile) return;
+    const chatName =
+      selectedGroup === "__new__"
+        ? newGroupName.trim()
+        : selectedGroup.trim();
+    if (!chatName) {
+      setError("Please enter a new group name.");
+      return;
+    }
+
     setImporting(true);
     setError(null);
     setNotice(null);
 
     const fd = new FormData();
     fd.append("file", exportFile);
-    if (exportChatName.trim()) {
-      fd.append("chatName", exportChatName.trim());
-    }
+    fd.append("chatName", chatName);
 
     try {
       const res = await fetch("/api/whatsapp/import", { method: "POST", body: fd });
@@ -132,7 +153,10 @@ export default function WhatsAppPage() {
       }
 
       setExportFile(null);
-      setExportChatName("");
+      if (selectedGroup === "__new__") {
+        setSelectedGroup(chatName);
+        setNewGroupName("");
+      }
       setNotice(
         `Imported "${data.chatTitle}" (${data.lineCount} lines, ${data.chunkCount} AI chunks indexed).`
       );
@@ -219,13 +243,28 @@ export default function WhatsAppPage() {
             onChange={(e) => setExportFile(e.target.files?.[0] ?? null)}
             className="text-xs text-slate-700"
           />
-          <input
-            type="text"
-            placeholder="Group Name (optional, e.g. Troop 103 Parents)"
-            value={exportChatName}
-            onChange={(e) => setExportChatName(e.target.value)}
-            className="flex-1 min-w-[220px] rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
+          <select
+            value={selectedGroup}
+            onChange={(e) => setSelectedGroup(e.target.value)}
+            className="min-w-[210px] rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          >
+            {groupOptions.map((g) => (
+              <option key={g} value={g}>
+                {g}
+              </option>
+            ))}
+            <option value="__new__">+ Create New Group...</option>
+          </select>
+          {selectedGroup === "__new__" && (
+            <input
+              type="text"
+              required
+              placeholder="Enter new group name"
+              value={newGroupName}
+              onChange={(e) => setNewGroupName(e.target.value)}
+              className="flex-1 min-w-[200px] rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+          )}
           <button
             type="submit"
             disabled={importing || !exportFile}
