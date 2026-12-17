@@ -87,36 +87,42 @@ export async function POST(request: Request) {
     content: question,
   });
 
-  const { answer, citations } = await answerTroopQuestion({
-    question,
-    userRoles: auth.ctx.roles,
-    history: (prevMsgs ?? [])
-      .filter((m) => m.role === "user" || m.role === "assistant")
-      .map((m) => ({
-        role: m.role as "user" | "assistant",
-        content: m.content,
-      })),
-  });
+  try {
+    const { answer, citations } = await answerTroopQuestion({
+      question,
+      userRoles: auth.ctx.roles,
+      history: (prevMsgs ?? [])
+        .filter((m) => m.role === "user" || m.role === "assistant")
+        .map((m) => ({
+          role: m.role as "user" | "assistant",
+          content: m.content,
+        })),
+    });
 
-  const { data: assistantMsg } = await admin
-    .from("chat_messages")
-    .insert({
-      session_id: sessionId,
-      role: "assistant",
-      content: answer,
+    const { data: assistantMsg } = await admin
+      .from("chat_messages")
+      .insert({
+        session_id: sessionId,
+        role: "assistant",
+        content: answer,
+        citations,
+      })
+      .select("*")
+      .single();
+
+    await admin
+      .from("chat_sessions")
+      .update({ updated_at: new Date().toISOString() })
+      .eq("id", sessionId);
+
+    return NextResponse.json({
+      sessionId,
+      message: assistantMsg,
       citations,
-    })
-    .select("*")
-    .single();
-
-  await admin
-    .from("chat_sessions")
-    .update({ updated_at: new Date().toISOString() })
-    .eq("id", sessionId);
-
-  return NextResponse.json({
-    sessionId,
-    message: assistantMsg,
-    citations,
-  });
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Assistant request failed";
+    console.error("[/api/assistant/chat POST] error:", err);
+    return NextResponse.json({ error: msg }, { status: 500 });
+  }
 }

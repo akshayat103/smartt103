@@ -69,13 +69,21 @@ export default function AssistantPage() {
           message: msg,
         }),
       });
-      const data = await res.json();
+      const textBody = await res.text();
+      let data: { error?: string; sessionId?: string } = {};
+      try {
+        data = textBody ? JSON.parse(textBody) : {};
+      } catch {
+        data = { error: textBody || `Server error (${res.status})` };
+      }
       if (!res.ok) {
-        setError(data.error || "Failed to get response");
+        setError(data.error || `Failed to get response (${res.status})`);
       } else {
-        setActiveSessionId(data.sessionId);
+        setActiveSessionId(data.sessionId ?? null);
         await loadSession(data.sessionId);
       }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Network error");
     } finally {
       setSending(false);
     }
