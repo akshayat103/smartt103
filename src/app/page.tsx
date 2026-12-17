@@ -52,13 +52,6 @@ export default async function WelcomePage() {
               trips, merit badges, and lifelong friendships start here.
             </p>
             <div className="flex flex-wrap gap-3 pt-2">
-              <Link
-                href="/login"
-                className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-emerald-900 shadow-md hover:bg-emerald-50"
-              >
-                <LogIn className="h-4 w-4" />
-                Sign In to TroopHub
-              </Link>
               <a
                 href="#about"
                 className="inline-flex items-center rounded-xl border border-emerald-400/40 px-5 py-3 text-sm font-semibold text-white hover:bg-emerald-800/40"
@@ -174,16 +167,10 @@ export default async function WelcomePage() {
           </div>
           <div className="flex flex-col items-start gap-3 md:items-end">
             <p className="text-xs text-slate-500 md:text-right">
-              Already a Scout, Parent, or Troop Leader? Sign in with your Google account to
-              access gear inventory, outings, wishlists, and the TroopHub AI Assistant.
+              Already a Scout, Parent, or Troop Leader? Use <strong>Member Sign In</strong> at
+              the top right with your Google account to access gear inventory, outings, wishlists,
+              and the TroopHub AI Assistant.
             </p>
-            <Link
-              href="/login"
-              className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800"
-            >
-              <LogIn className="h-4 w-4" />
-              Sign In to Member Portal
-            </Link>
           </div>
         </div>
       </section>
