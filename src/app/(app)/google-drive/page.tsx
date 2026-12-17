@@ -49,6 +49,7 @@ export default function GoogleDrivePage() {
   const [browserFiles, setBrowserFiles] = useState<DriveBrowserItem[]>([]);
   const [activeConnId, setActiveConnId] = useState<string>("");
   const [syncing, setSyncing] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function load() {
@@ -92,12 +93,18 @@ export default function GoogleDrivePage() {
   }
 
   async function addSource(file: DriveBrowserItem) {
-    if (!activeConnId) return;
-    await fetch("/api/google-drive/sources", {
+    const connId = activeConnId || connections[0]?.id;
+    if (!connId) {
+      setError("No connected Google Drive account selected.");
+      return;
+    }
+    setError(null);
+    setNotice(null);
+    const res = await fetch("/api/google-drive/sources", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        connection_id: activeConnId,
+        connection_id: connId,
         drive_file_id: file.id,
         name: file.name,
         mime_type: file.mimeType,
@@ -105,6 +112,12 @@ export default function GoogleDrivePage() {
         web_view_link: file.webViewLink,
       }),
     });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || "Failed to authorize source");
+      return;
+    }
+    setNotice(`Authorized "${file.name}" for sync. Scroll to Authorized Sync Sources or click Sync Now.`);
     load();
   }
 
@@ -161,6 +174,7 @@ export default function GoogleDrivePage() {
       </div>
 
       {error && <div className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
+      {notice && <div className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
 
       {/* Connected Accounts */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
@@ -231,13 +245,17 @@ export default function GoogleDrivePage() {
                   </button>
                   <Badge variant="slate">{f.sourceType}</Badge>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => addSource(f)}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:underline"
-                >
-                  <Plus className="h-3.5 w-3.5" /> Authorize for Sync
-                </button>
+                {sources.some((s) => s.drive_file_id === f.id) ? (
+                  <Badge variant="green">Authorized</Badge>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => addSource(f)}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:underline"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Authorize for Sync
+                  </button>
+                )}
               </div>
             ))}
           </div>
