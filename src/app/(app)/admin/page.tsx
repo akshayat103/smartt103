@@ -77,6 +77,15 @@ export default function AdminPage() {
     load();
   }
 
+  async function declineUser(userId: string, email: string) {
+    if (!confirm(`Decline and remove ${email}?`)) return;
+    await fetch(`/api/admin/users?user_id=${encodeURIComponent(userId)}`, {
+      method: "DELETE",
+    });
+    setMessage(`Declined and removed ${email}.`);
+    load();
+  }
+
   async function saveChatbot(e: React.FormEvent) {
     e.preventDefault();
     await fetch("/api/admin/chatbot", {
@@ -190,14 +199,32 @@ export default function AdminPage() {
                         ))}
                       </select>
                     </td>
-                    <td className="px-3 py-2.5 flex gap-2">
-                      {u.status !== "active" && (
+                    <td className="px-3 py-2.5 flex gap-3">
+                      {u.status === "pending" && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => updateUser(u.id, { status: "active" })}
+                            className="text-xs font-medium text-emerald-700 hover:underline"
+                          >
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => declineUser(u.id, u.email)}
+                            className="text-xs font-medium text-rose-600 hover:underline"
+                          >
+                            Decline
+                          </button>
+                        </>
+                      )}
+                      {u.status === "suspended" && (
                         <button
                           type="button"
                           onClick={() => updateUser(u.id, { status: "active" })}
                           className="text-xs font-medium text-emerald-700 hover:underline"
                         >
-                          Approve
+                          Reactivate
                         </button>
                       )}
                       {u.status === "active" && (

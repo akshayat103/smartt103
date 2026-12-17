@@ -140,3 +140,42 @@ export async function PATCH(request: Request) {
 
   return NextResponse.json({ success: true });
 }
+
+export async function DELETE(request: Request) {
+  const auth = await requireApiAuth({ roles: ADMIN_ROLES });
+  if (auth.error) return auth.error;
+
+  const { searchParams } = new URL(request.url);
+  const userId = searchParams.get("user_id") ?? "";
+  if (!userId) {
+    return NextResponse.json({ error: "user_id required" }, { status: 400 });
+  }
+  if (userId === auth.ctx.user.id) {
+    return NextResponse.json(
+      { error: "Cannot delete your own account" },
+      { status: 400 }
+    );
+  }
+
+  const admin = createAdminClient();
+  const { data: target } = await admin
+    .from("users")
+    .select("email, full_name")
+    .eq("id", userId)
+    .single();
+
+  const { error } = await admin.auth.admin.deleteUser(userId);
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  await recordAuditLog({
+    actorId: auth.ctx.user.id,
+    action: "admin.user.decline",
+    entityType: "user",
+    entityId: userId,
+    oldValues: target ?? undefined,
+  });
+
+  return NextResponse.json({ success: true });
+}
