@@ -1,10 +1,20 @@
+export type RsvpFieldType =
+  | "text"
+  | "email"
+  | "tel"
+  | "number"
+  | "textarea"
+  | "select"
+  | "section";
+
 export interface RsvpField {
   id: string;
   label: string;
-  type: "text" | "textarea" | "select";
+  type: RsvpFieldType;
   required: boolean;
   options?: string[];
   placeholder?: string;
+  helperText?: string;
 }
 
 export interface RsvpFormConfig {
@@ -31,43 +41,175 @@ export interface OutingMeta {
 
 export const DEFAULT_RSVP_FIELDS: RsvpField[] = [
   {
-    id: "patrol",
-    label: "Patrol Name",
-    type: "text",
-    required: false,
-    placeholder: "e.g. Eagle Patrol",
+    id: "scout_email",
+    label: "Email",
+    type: "email",
+    required: true,
+    placeholder: "scout@example.com",
   },
   {
-    id: "parent_contact",
-    label: "Parent / Guardian Name & Phone",
-    type: "text",
+    id: "parents_email",
+    label: "Parents Email",
+    type: "email",
     required: true,
-    placeholder: "e.g. Jane Doe (555-123-4567)",
+    placeholder: "parent@example.com",
   },
   {
-    id: "transportation",
-    label: "Transportation / Carpool",
-    type: "select",
+    id: "scout_name",
+    label: "Scout Name",
+    type: "text",
     required: true,
-    options: [
-      "Parent dropping off & picking up",
-      "Needs a ride",
-      "Can drive (specify seatbelts in notes)",
+    placeholder: "First name Last name",
+  },
+  {
+    id: "dietary_restrictions",
+    label: "Does the scout have any dietary restrictions? (Please say no if none)",
+    type: "text",
+    required: true,
+    placeholder: "No / list restrictions",
+  },
+];
+
+export interface RsvpTemplatePack {
+  id: string;
+  title: string;
+  description: string;
+  fields: Omit<RsvpField, "id">[];
+}
+
+export const RSVP_TEMPLATE_PACKS: RsvpTemplatePack[] = [
+  {
+    id: "driving_carpool",
+    title: "Driving & Carpool Info",
+    description: "Adult driver, phone, attendance/driving options, seat belts, vehicle",
+    fields: [
+      {
+        label: "Driving & Carpool Information",
+        type: "section",
+        required: false,
+        helperText:
+          "'Drive to' will involve drive to Campsite. 'Drive from' will involve drive from Campsite to Warm Springs Elementary School.",
+      },
+      {
+        label: "Adult Name",
+        type: "text",
+        required: false,
+        placeholder: "First name Last name",
+      },
+      {
+        label: "Adult Phone number",
+        type: "tel",
+        required: true,
+        placeholder: "(555) 123-4567",
+      },
+      {
+        label: "My scout is attending and I will",
+        type: "select",
+        required: true,
+        options: [
+          "Drive and attend",
+          "Drive to and from, but cannot attend",
+          "Drive to, but cannot attend",
+          "Drive from, but cannot attend",
+          "Cannot drive, but will attend",
+          "Cannot drive or attend",
+        ],
+      },
+      {
+        label: "Number of seat belts not including the driver in your vehicle",
+        type: "number",
+        required: true,
+        placeholder: "e.g. 4",
+      },
+      {
+        label: "Make / model / year of vehicle",
+        type: "text",
+        required: true,
+        placeholder: "e.g. Toyota Sienna 2022",
+      },
     ],
   },
   {
-    id: "dietary_medical",
-    label: "Dietary Restrictions / Allergies / Medical Notes",
-    type: "textarea",
-    required: false,
-    placeholder: "Vegetarian, nut allergy, inhaler, etc. (or None)",
+    id: "emergency_medical",
+    title: "Emergency Contact & Medical",
+    description: "Emergency contact, medical record #, insurance, pickup permission",
+    fields: [
+      {
+        label: "Emergency Contact Information",
+        type: "section",
+        required: false,
+      },
+      {
+        label: "Emergency Contact Name",
+        type: "text",
+        required: true,
+        placeholder: "Full name",
+      },
+      {
+        label: "Emergency Contact Number",
+        type: "tel",
+        required: true,
+        placeholder: "(555) 123-4567",
+      },
+      {
+        label: "Medical Record Number",
+        type: "text",
+        required: true,
+        placeholder: "Medical record / BSA health form #",
+      },
+      {
+        label: "Medical Insurance Company",
+        type: "text",
+        required: true,
+        placeholder: "e.g. Kaiser / Blue Cross",
+      },
+      {
+        label:
+          "If I cannot pick up my scout, I give permission to (please provide name and number)",
+        type: "text",
+        required: true,
+        placeholder: "Name & phone number",
+      },
+    ],
   },
   {
-    id: "gear_notes",
-    label: "Tent / Gear Needs",
-    type: "text",
-    required: false,
-    placeholder: "e.g. Need troop tent / bringing own tent",
+    id: "leadership_role",
+    title: "Leadership Role (PL / SPL)",
+    description: "Ask if Scout wants to lead as Patrol Leader, SPL, or ASPL",
+    fields: [
+      {
+        label: "Leadership Role",
+        type: "section",
+        required: false,
+      },
+      {
+        label:
+          "Do you want to lead the event as a Patrol Leader or Senior Patrol Leader?",
+        type: "select",
+        required: true,
+        options: ["Yes, Patrol Leader", "Yes, SPL", "Yes, ASPL", "No"],
+      },
+    ],
+  },
+  {
+    id: "parent_permission",
+    title: "Parent Permission & Consent",
+    description: "California medical consent, BSA vehicle safety & Parent Name",
+    fields: [
+      {
+        label: "Parent Permission",
+        type: "section",
+        required: false,
+        helperText:
+          "By entering your name below, you as parent of scout named in this form, give permission for scout to attend this event. In accordance with applicable California law you consent to have the scout treated by licensed medical personnel for any injuries or illness that may arise and that requires immediate medical attention. If you are driving, you will ensure that all occupants are in seats with safety belts and will comply with B.S.A. rules and procedures pertaining to vehicle safety.",
+      },
+      {
+        label: "Parent Name",
+        type: "text",
+        required: true,
+        placeholder: "Type parent full name as signature",
+      },
+    ],
   },
 ];
 

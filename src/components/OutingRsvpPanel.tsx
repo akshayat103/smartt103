@@ -1,9 +1,24 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Plus, Trash2, Download, CheckCircle2, Users, ClipboardList } from "lucide-react";
+import {
+  Plus,
+  Trash2,
+  Download,
+  CheckCircle2,
+  Users,
+  ClipboardList,
+  GripVertical,
+  ArrowUp,
+  ArrowDown,
+} from "lucide-react";
 import { Badge, UserTag, type UserSummary } from "@/components/ui";
-import type { RsvpField, RsvpFormConfig } from "@/lib/outing-rsvp";
+import {
+  RSVP_TEMPLATE_PACKS,
+  type RsvpField,
+  type RsvpFieldType,
+  type RsvpFormConfig,
+} from "@/lib/outing-rsvp";
 
 interface RsvpResponseRow {
   id: string;
@@ -33,6 +48,22 @@ function parseAnswers(roleField: string | null): Record<string, string> {
   }
 }
 
+const BASIC_BLOCKS: Array<{
+  type: RsvpFieldType;
+  label: string;
+  defaultTitle: string;
+  placeholder?: string;
+  options?: string[];
+}> = [
+  { type: "text", label: "Short Text", defaultTitle: "New Question", placeholder: "Your answer" },
+  { type: "email", label: "Email", defaultTitle: "Email Address", placeholder: "name@example.com" },
+  { type: "tel", label: "Phone Number", defaultTitle: "Phone Number", placeholder: "(555) 123-4567" },
+  { type: "number", label: "Number", defaultTitle: "Number", placeholder: "0" },
+  { type: "textarea", label: "Long Text / Notes", defaultTitle: "Notes", placeholder: "Enter details..." },
+  { type: "select", label: "Dropdown Choice", defaultTitle: "Select One", options: ["Yes", "No"] },
+  { type: "section", label: "Section Header / Text", defaultTitle: "Section Title" },
+];
+
 export function OutingRsvpPanel({
   outingId,
   mode,
@@ -49,17 +80,18 @@ export function OutingRsvpPanel({
   const [responses, setResponses] = useState<RsvpResponseRow[]>([]);
 
   // Member submission state
-  const [participantName, setParticipantName] = useState("");
   const [participantType, setParticipantType] = useState<"scout" | "adult">("scout");
   const [rsvpStatus, setRsvpStatus] = useState<"confirmed" | "declined">("confirmed");
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
 
-  // Builder state
-  const [newFieldLabel, setNewFieldLabel] = useState("");
-  const [newFieldType, setNewFieldType] = useState<"text" | "textarea" | "select">("text");
-  const [newFieldOptions, setNewFieldOptions] = useState("");
-  const [newFieldRequired, setNewFieldRequired] = useState(false);
+  // Drag-and-drop state
+  const [dragFieldIndex, setDragFieldIndex] = useState<number | null>(null);
+  const [dragPaletteItem, setDragPaletteItem] = useState<
+    | { kind: "template"; templateId: string }
+    | { kind: "basic"; blockType: RsvpFieldType }
+    | null
+  >(null);
 
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -77,7 +109,6 @@ export function OutingRsvpPanel({
       setResponses(data.responses ?? []);
 
       if (data.myResponse) {
-        setParticipantName(data.myResponse.participant_name ?? "");
         setParticipantType(data.myResponse.participant_type ?? "scout");
         setRsvpStatus(
           data.myResponse.rsvp_status === "declined" ? "declined" : "confirmed"
@@ -94,15 +125,32 @@ export function OutingRsvpPanel({
 
   async function handleSubmitRsvp(e: React.FormEvent) {
     e.preventDefault();
-    setSubmitting(true);
+    if (!rsvpForm) return;
     setError(null);
     setNotice(null);
 
+    // Validate email fields explicitly
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    for (const f of rsvpForm.fields) {
+      if (f.type === "email" && answers[f.id]) {
+        if (!emailRegex.test(answers[f.id].trim())) {
+          setError(`Please enter a valid email address for "${f.label}".`);
+          return;
+        }
+      }
+    }
+
+    const derivedName =
+      answers.scout_name?.trim() ||
+      answers[rsvpForm.fields.find((f) => f.label.toLowerCase().includes("scout name"))?.id ?? ""]?.trim() ||
+      "Member";
+
+    setSubmitting(true);
     const res = await fetch(`/api/outings/${outingId}/rsvp`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        participant_name: participantName,
+        participant_name: derivedName,
         participant_type: participantType,
         rsvp_status: rsvpStatus,
         patrol_name: answers.patrol ?? "",
@@ -142,39 +190,63 @@ export function OutingRsvpPanel({
     load();
   }
 
-  function addCustomField() {
-    if (!rsvpForm || !newFieldLabel.trim()) return;
-    const id = newFieldLabel
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "_")
-      .replace(/^_|_$/g, "");
+  function insertFieldsAt(newFields: RsvpField[], atIndex?: number) {
+    if (!rsvpForm) return;
+    const list = [...rsvpForm.fields];
+    const insertIdx = atIndex !== undefined ? atIndex : list.length;
+    list.splice(insertIdx, 0, ...newFields);
+    setRsvpForm({ ...rsvpForm, fields: list });
+  }
+
+  function addTemplatePack(templateId: string, atIndex?: number) {
+    const pack = RSVP_TEMPLATE_PACKS.find((p) => p.id === templateId);
+    if (!pack) return;
+    const stamp = Date.now().toString().slice(-4);
+    const created: RsvpField[] = pack.fields.map((f, idx) => ({
+      ...f,
+      id: `${pack.id}_${idx}_${stamp}`,
+    }));
+    insertFieldsAt(created, atIndex);
+  }
+
+  function addBasicBlock(blockType: RsvpFieldType, atIndex?: number) {
+    const def = BASIC_BLOCKS.find((b) => b.type === blockType);
+    if (!def) return;
     const field: RsvpField = {
-      id: `${id}_${Date.now().toString().slice(-4)}`,
-      label: newFieldLabel.trim(),
-      type: newFieldType,
-      required: newFieldRequired,
-      options:
-        newFieldType === "select"
-          ? newFieldOptions
-              .split(",")
-              .map((s) => s.trim())
-              .filter(Boolean)
-          : undefined,
+      id: `field_${blockType}_${Date.now().toString().slice(-5)}`,
+      label: def.defaultTitle,
+      type: def.type,
+      required: blockType !== "section",
+      placeholder: def.placeholder,
+      options: def.options ? [...def.options] : undefined,
     };
-    setRsvpForm({ ...rsvpForm, fields: [...rsvpForm.fields, field] });
-    setNewFieldLabel("");
-    setNewFieldOptions("");
-    setNewFieldRequired(false);
+    insertFieldsAt([field], atIndex);
+  }
+
+  function moveField(fromIdx: number, toIdx: number) {
+    if (!rsvpForm || fromIdx === toIdx) return;
+    if (toIdx < 0 || toIdx >= rsvpForm.fields.length) return;
+    const next = [...rsvpForm.fields];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    setRsvpForm({ ...rsvpForm, fields: next });
+  }
+
+  function updateField(idx: number, patch: Partial<RsvpField>) {
+    if (!rsvpForm) return;
+    const next = rsvpForm.fields.map((f, i) => (i === idx ? { ...f, ...patch } : f));
+    setRsvpForm({ ...rsvpForm, fields: next });
   }
 
   function exportCsv() {
     if (!rsvpForm) return;
+    const dataFields = rsvpForm.fields.filter((f) => f.type !== "section");
     const headers = [
       "Participant Name",
       "Type",
       "RSVP Status",
       "Submitted By",
-      ...rsvpForm.fields.map((f) => f.label),
+      ...dataFields.map((f) => f.label),
       "Submitted At",
     ];
     const rows = responses.map((r) => {
@@ -184,7 +256,7 @@ export function OutingRsvpPanel({
         r.participant_type,
         r.rsvp_status,
         r.user?.full_name || "",
-        ...rsvpForm.fields.map((f) => ans[f.id] ?? ""),
+        ...dataFields.map((f) => ans[f.id] ?? ""),
         new Date(r.created_at).toLocaleString(),
       ];
     });
@@ -216,7 +288,7 @@ export function OutingRsvpPanel({
     return (
       <form
         onSubmit={handleSubmitRsvp}
-        className="max-w-2xl rounded-xl border border-slate-200 bg-white p-6 shadow-xs space-y-4"
+        className="max-w-2xl rounded-xl border border-slate-200 bg-white p-6 shadow-xs space-y-5"
       >
         <div>
           <h3 className="text-lg font-bold text-slate-900">{rsvpForm.title}</h3>
@@ -233,19 +305,6 @@ export function OutingRsvpPanel({
         )}
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-medium text-slate-700">
-              Scout / Participant Full Name *
-            </label>
-            <input
-              type="text"
-              required
-              placeholder="e.g. Alex Smith"
-              value={participantName}
-              onChange={(e) => setParticipantName(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-          </div>
           <div>
             <label className="block text-xs font-medium text-slate-700">
               Participant Type *
@@ -275,55 +334,77 @@ export function OutingRsvpPanel({
             </select>
           </div>
 
-          {rsvpForm.fields.map((field) => (
-            <div
-              key={field.id}
-              className={field.type === "textarea" ? "sm:col-span-2" : ""}
-            >
-              <label className="block text-xs font-medium text-slate-700">
-                {field.label} {field.required && "*"}
-              </label>
-              {field.type === "textarea" ? (
-                <textarea
-                  rows={2}
-                  required={field.required}
-                  placeholder={field.placeholder}
-                  value={answers[field.id] ?? ""}
-                  onChange={(e) =>
-                    setAnswers((prev) => ({ ...prev, [field.id]: e.target.value }))
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              ) : field.type === "select" ? (
-                <select
-                  required={field.required}
-                  value={answers[field.id] ?? ""}
-                  onChange={(e) =>
-                    setAnswers((prev) => ({ ...prev, [field.id]: e.target.value }))
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          {rsvpForm.fields.map((field) => {
+            if (field.type === "section") {
+              return (
+                <div
+                  key={field.id}
+                  className="sm:col-span-2 mt-2 border-t border-slate-200 pt-4"
                 >
-                  <option value="">Select an option...</option>
-                  {(field.options ?? []).map((opt) => (
-                    <option key={opt} value={opt}>
-                      {opt}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  type="text"
-                  required={field.required}
-                  placeholder={field.placeholder}
-                  value={answers[field.id] ?? ""}
-                  onChange={(e) =>
-                    setAnswers((prev) => ({ ...prev, [field.id]: e.target.value }))
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              )}
-            </div>
-          ))}
+                  <h4 className="text-sm font-bold text-slate-900">{field.label}</h4>
+                  {field.helperText && (
+                    <p className="mt-1 text-xs leading-relaxed text-slate-600 whitespace-pre-wrap">
+                      {field.helperText}
+                    </p>
+                  )}
+                </div>
+              );
+            }
+
+            return (
+              <div
+                key={field.id}
+                className={
+                  field.type === "textarea" || field.label.length > 55
+                    ? "sm:col-span-2"
+                    : ""
+                }
+              >
+                <label className="block text-xs font-medium text-slate-700">
+                  {field.label} {field.required && <span className="text-rose-600">*</span>}
+                </label>
+                {field.type === "textarea" ? (
+                  <textarea
+                    rows={2}
+                    required={field.required}
+                    placeholder={field.placeholder}
+                    value={answers[field.id] ?? ""}
+                    onChange={(e) =>
+                      setAnswers((prev) => ({ ...prev, [field.id]: e.target.value }))
+                    }
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                ) : field.type === "select" ? (
+                  <select
+                    required={field.required}
+                    value={answers[field.id] ?? ""}
+                    onChange={(e) =>
+                      setAnswers((prev) => ({ ...prev, [field.id]: e.target.value }))
+                    }
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  >
+                    <option value="">Select an option...</option>
+                    {(field.options ?? []).map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type={field.type}
+                    required={field.required}
+                    placeholder={field.placeholder}
+                    value={answers[field.id] ?? ""}
+                    onChange={(e) =>
+                      setAnswers((prev) => ({ ...prev, [field.id]: e.target.value }))
+                    }
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                )}
+              </div>
+            );
+          })}
         </div>
 
         <button
@@ -347,6 +428,7 @@ export function OutingRsvpPanel({
     );
   }
 
+  const dataFields = rsvpForm.fields.filter((f) => f.type !== "section");
   const confirmedScouts = responses.filter(
     (r) => r.rsvp_status === "confirmed" && r.participant_type === "scout"
   ).length;
@@ -370,7 +452,7 @@ export function OutingRsvpPanel({
             Assigned Senior Patrol Leaders (SPLs)
           </h3>
           <p className="text-xs text-slate-500">
-            Assigned SPLs can build/edit the RSVP form and view all Scout RSVP responses for this outing.
+            Assigned SPLs can visually design the RSVP form and view all Scout RSVP responses for this outing.
           </p>
           <div className="max-h-40 overflow-y-auto rounded-lg border border-slate-200 p-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
             {splCandidates.map((u) => {
@@ -406,13 +488,18 @@ export function OutingRsvpPanel({
         </section>
       )}
 
-      {/* RSVP Form Builder */}
+      {/* Kid-Friendly Visual Drag-and-Drop RSVP Form Designer */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-semibold text-slate-900 flex items-center gap-2">
-            <ClipboardList className="h-4 w-4 text-emerald-700" />
-            RSVP Form Builder
-          </h3>
+          <div>
+            <h3 className="font-semibold text-slate-900 flex items-center gap-2">
+              <ClipboardList className="h-4 w-4 text-emerald-700" />
+              Visual RSVP Form Designer
+            </h3>
+            <p className="text-xs text-slate-500">
+              Drag &amp; drop blocks from the left (or click + Add) into your form, and drag items to reorder.
+            </p>
+          </div>
           <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
             <input
               type="checkbox"
@@ -448,95 +535,210 @@ export function OutingRsvpPanel({
           </div>
         </div>
 
-        <div className="divide-y divide-slate-100 rounded-lg border border-slate-200">
-          {rsvpForm.fields.map((f, idx) => (
-            <div key={f.id} className="flex items-center justify-between gap-2 p-2.5 text-xs">
-              <div>
-                <span className="font-medium text-slate-900">{f.label}</span>
-                <span className="ml-2 text-slate-400">({f.type})</span>
-                {f.required && (
-                  <span className="ml-2 text-emerald-700 font-medium">Required</span>
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+          {/* Left Palette */}
+          <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <div>
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+                Ready-to-Use Scouting Sections
+              </h4>
+              <div className="space-y-2">
+                {RSVP_TEMPLATE_PACKS.map((pack) => (
+                  <div
+                    key={pack.id}
+                    draggable
+                    onDragStart={() => {
+                      setDragPaletteItem({ kind: "template", templateId: pack.id });
+                      setDragFieldIndex(null);
+                    }}
+                    onDragEnd={() => setDragPaletteItem(null)}
+                    className="flex items-start justify-between gap-2 rounded-lg border border-slate-200 bg-white p-2.5 text-xs shadow-2xs cursor-grab active:cursor-grabbing hover:border-emerald-400"
+                  >
+                    <div>
+                      <div className="font-semibold text-slate-900">{pack.title}</div>
+                      <div className="text-[11px] text-slate-500">{pack.description}</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => addTemplatePack(pack.id)}
+                      className="shrink-0 rounded bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
+                    >
+                      + Add
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+                Basic Blocks
+              </h4>
+              <div className="grid grid-cols-1 gap-1.5">
+                {BASIC_BLOCKS.map((b) => (
+                  <div
+                    key={b.type}
+                    draggable
+                    onDragStart={() => {
+                      setDragPaletteItem({ kind: "basic", blockType: b.type });
+                      setDragFieldIndex(null);
+                    }}
+                    onDragEnd={() => setDragPaletteItem(null)}
+                    className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs cursor-grab active:cursor-grabbing hover:border-emerald-400"
+                  >
+                    <span className="font-medium text-slate-800">{b.label}</span>
+                    <button
+                      type="button"
+                      onClick={() => addBasicBlock(b.type)}
+                      className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-emerald-700 hover:underline"
+                    >
+                      <Plus className="h-3 w-3" /> Add
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Right Drop Canvas */}
+          <div
+            className="lg:col-span-2 space-y-2.5 rounded-xl border-2 border-dashed border-slate-200 bg-slate-50/50 p-4"
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              if (dragPaletteItem?.kind === "template") {
+                addTemplatePack(dragPaletteItem.templateId);
+              } else if (dragPaletteItem?.kind === "basic") {
+                addBasicBlock(dragPaletteItem.blockType);
+              }
+              setDragPaletteItem(null);
+              setDragFieldIndex(null);
+            }}
+          >
+            <div className="flex items-center justify-between text-xs text-slate-500 pb-1">
+              <span>Form Preview &amp; Order ({rsvpForm.fields.length} items)</span>
+              <span>Drag items to reorder</span>
+            </div>
+
+            {rsvpForm.fields.map((f, idx) => (
+              <div
+                key={f.id}
+                draggable
+                onDragStart={() => {
+                  setDragFieldIndex(idx);
+                  setDragPaletteItem(null);
+                }}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (dragFieldIndex !== null) {
+                    moveField(dragFieldIndex, idx);
+                  } else if (dragPaletteItem?.kind === "template") {
+                    addTemplatePack(dragPaletteItem.templateId, idx);
+                  } else if (dragPaletteItem?.kind === "basic") {
+                    addBasicBlock(dragPaletteItem.blockType, idx);
+                  }
+                  setDragFieldIndex(null);
+                  setDragPaletteItem(null);
+                }}
+                className={`rounded-lg border p-3 shadow-2xs space-y-2 ${
+                  f.type === "section"
+                    ? "border-emerald-200 bg-emerald-50/60"
+                    : "border-slate-200 bg-white"
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <GripVertical className="h-4 w-4 shrink-0 text-slate-400 cursor-grab" />
+                  <input
+                    type="text"
+                    value={f.label}
+                    onChange={(e) => updateField(idx, { label: e.target.value })}
+                    className="flex-1 rounded border border-transparent bg-transparent px-1.5 py-0.5 text-xs font-semibold text-slate-900 hover:border-slate-300 focus:border-emerald-600 focus:bg-white focus:outline-none"
+                  />
+                  <Badge variant="slate">{f.type}</Badge>
+                  {f.type !== "section" && (
+                    <label className="flex items-center gap-1 text-[11px] text-slate-600">
+                      <input
+                        type="checkbox"
+                        checked={f.required}
+                        onChange={(e) => updateField(idx, { required: e.target.checked })}
+                      />
+                      Required
+                    </label>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => moveField(idx, idx - 1)}
+                    disabled={idx === 0}
+                    className="p-0.5 text-slate-400 hover:text-slate-700 disabled:opacity-30"
+                    title="Move up"
+                  >
+                    <ArrowUp className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => moveField(idx, idx + 1)}
+                    disabled={idx === rsvpForm.fields.length - 1}
+                    className="p-0.5 text-slate-400 hover:text-slate-700 disabled:opacity-30"
+                    title="Move down"
+                  >
+                    <ArrowDown className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setRsvpForm({
+                        ...rsvpForm,
+                        fields: rsvpForm.fields.filter((_, i) => i !== idx),
+                      })
+                    }
+                    className="p-0.5 text-slate-400 hover:text-rose-600"
+                    title="Remove"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                {f.type === "section" && (
+                  <textarea
+                    rows={2}
+                    placeholder="Optional section description / legal consent text..."
+                    value={f.helperText ?? ""}
+                    onChange={(e) => updateField(idx, { helperText: e.target.value })}
+                    className="w-full rounded border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700"
+                  />
+                )}
+
+                {f.type === "select" && (
+                  <div>
+                    <label className="block text-[11px] text-slate-500">
+                      Dropdown Options (comma-separated)
+                    </label>
+                    <input
+                      type="text"
+                      value={(f.options ?? []).join(", ")}
+                      onChange={(e) =>
+                        updateField(idx, {
+                          options: e.target.value
+                            .split(",")
+                            .map((s) => s.trim())
+                            .filter(Boolean),
+                        })
+                      }
+                      className="mt-1 w-full rounded border border-slate-200 px-2.5 py-1 text-xs text-slate-700"
+                    />
+                  </div>
                 )}
               </div>
-              <button
-                type="button"
-                onClick={() =>
-                  setRsvpForm({
-                    ...rsvpForm,
-                    fields: rsvpForm.fields.filter((_, i) => i !== idx),
-                  })
-                }
-                className="text-slate-400 hover:text-rose-600"
-                title="Remove field"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
-            </div>
-          ))}
-        </div>
-
-        <div className="flex flex-wrap items-end gap-2 rounded-lg bg-slate-50 p-3">
-          <div className="flex-1 min-w-[180px]">
-            <label className="block text-[11px] font-medium text-slate-600">
-              Add Custom Question
-            </label>
-            <input
-              type="text"
-              placeholder="e.g. Swimming ability / Medical form on file?"
-              value={newFieldLabel}
-              onChange={(e) => setNewFieldLabel(e.target.value)}
-              className="mt-1 w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
-            />
+            ))}
           </div>
-          <div>
-            <label className="block text-[11px] font-medium text-slate-600">Type</label>
-            <select
-              value={newFieldType}
-              onChange={(e) =>
-                setNewFieldType(e.target.value as "text" | "textarea" | "select")
-              }
-              className="mt-1 rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
-            >
-              <option value="text">Short Text</option>
-              <option value="textarea">Long Text</option>
-              <option value="select">Dropdown</option>
-            </select>
-          </div>
-          {newFieldType === "select" && (
-            <div className="min-w-[180px]">
-              <label className="block text-[11px] font-medium text-slate-600">
-                Options (comma-separated)
-              </label>
-              <input
-                type="text"
-                placeholder="Yes, No, Maybe"
-                value={newFieldOptions}
-                onChange={(e) => setNewFieldOptions(e.target.value)}
-                className="mt-1 w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
-              />
-            </div>
-          )}
-          <label className="flex items-center gap-1 text-xs text-slate-700 pb-1.5">
-            <input
-              type="checkbox"
-              checked={newFieldRequired}
-              onChange={(e) => setNewFieldRequired(e.target.checked)}
-            />
-            Required
-          </label>
-          <button
-            type="button"
-            onClick={addCustomField}
-            className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium hover:bg-slate-100"
-          >
-            <Plus className="h-3.5 w-3.5" /> Add Field
-          </button>
         </div>
 
         <button
           type="button"
           onClick={() => saveManageSettings(rsvpForm, splUserIds)}
-          className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800"
+          className="rounded-lg bg-emerald-700 px-5 py-2 text-sm font-medium text-white hover:bg-emerald-800"
         >
           Save RSVP Form
         </button>
@@ -573,7 +775,7 @@ export function OutingRsvpPanel({
                 <th className="px-3 py-2">Type</th>
                 <th className="px-3 py-2">Status</th>
                 <th className="px-3 py-2">Submitted By</th>
-                {rsvpForm.fields.map((f) => (
+                {dataFields.map((f) => (
                   <th key={f.id} className="px-3 py-2">
                     {f.label}
                   </th>
@@ -585,7 +787,7 @@ export function OutingRsvpPanel({
               {responses.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={5 + rsvpForm.fields.length}
+                    colSpan={5 + dataFields.length}
                     className="px-3 py-6 text-center text-slate-500"
                   >
                     No RSVP responses submitted yet.
@@ -616,7 +818,7 @@ export function OutingRsvpPanel({
                       <td className="px-3 py-2.5">
                         <UserTag user={r.user} fallback="Member" />
                       </td>
-                      {rsvpForm.fields.map((f) => (
+                      {dataFields.map((f) => (
                         <td key={f.id} className="px-3 py-2.5 text-slate-600">
                           {ans[f.id] || "—"}
                         </td>
