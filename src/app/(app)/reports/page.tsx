@@ -31,7 +31,7 @@ export default function ReportsPage() {
         if (!r.ok) {
           setError(
             r.status === 403
-              ? "Access denied. Reports are restricted to Super Admins, Troop Admins, and Scoutmasters."
+              ? "Access denied. Reports are restricted to Leadership & Committee roles."
               : json.error || "Failed to load reports"
           );
           return;

@@ -19,7 +19,7 @@ import {
   Settings,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { ADMIN_ROLES, ALL_ROLES, getHighestRoleLabel, hasAnyRole } from "@/lib/rbac";
+import { ADMIN_ROLES, ALL_ROLES, COMMITTEE_AND_UP, getHighestRoleLabel, hasAnyRole } from "@/lib/rbac";
 import type { RoleName, UserProfile } from "@/lib/types";
 
 interface NavItem {
@@ -50,7 +50,7 @@ const NAV_ITEMS: NavItem[] = [
     label: "Reports",
     href: "/reports",
     icon: BarChart3,
-    roles: ["super_admin", "troop_admin", "scoutmaster"],
+    roles: COMMITTEE_AND_UP,
   },
   { label: "Notifications", href: "/notifications", icon: Bell },
   {

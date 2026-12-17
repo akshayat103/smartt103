@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { requireApiAuth } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { COMMITTEE_AND_UP } from "@/lib/rbac";
 
 export async function GET(request: Request) {
   const auth = await requireApiAuth({
-    roles: ["super_admin", "troop_admin", "scoutmaster"],
+    roles: COMMITTEE_AND_UP,
   });
   if (auth.error) return auth.error;
 
