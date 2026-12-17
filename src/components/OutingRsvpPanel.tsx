@@ -281,7 +281,7 @@ export function OutingRsvpPanel({
     if (!rsvpForm?.enabled) {
       return (
         <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
-          The RSVP form for this outing is not open yet. Please check back later or contact
+          The RSVP form for this outing is not open. Please check back later or contact
           your Senior Patrol Leader / Scoutmaster.
         </div>
       );
