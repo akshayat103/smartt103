@@ -313,7 +313,7 @@ export async function answerTroopQuestion(params: {
     "match_knowledge_chunks",
     {
       query_embedding: queryEmbedding,
-      match_count: 8,
+      match_count: 10,
       user_roles: params.userRoles,
     }
   );
@@ -332,7 +332,51 @@ export async function answerTroopQuestion(params: {
     similarity: number;
   }>;
 
-  const relevantChunks = chunks.filter((c) => c.similarity >= 0.25);
+  let relevantChunks = chunks.filter((c) => c.similarity >= 0.15);
+
+  // Hybrid keyword fallback for exact names/trips (e.g. "Mission Peak")
+  if (relevantChunks.length < 3) {
+    const keywords = params.question
+      .replace(/[^a-zA-Z0-9\s]/g, " ")
+      .split(/\s+/)
+      .filter((w) => w.length >= 4)
+      .slice(0, 4);
+
+    if (keywords.length > 0) {
+      const orFilter = keywords.map((k) => `content.ilike.%${k}%`).join(",");
+      const { data: kwRows } = await admin
+        .from("knowledge_chunks")
+        .select(
+          "id, document_id, content, allowed_roles, knowledge_documents!inner(title, url, source_type)"
+        )
+        .overlaps("allowed_roles", params.userRoles)
+        .or(orFilter)
+        .limit(6);
+
+      const seenIds = new Set(relevantChunks.map((c) => c.id));
+      for (const row of kwRows ?? []) {
+        if (seenIds.has(row.id)) continue;
+        const doc = row.knowledge_documents as unknown as {
+          title: string;
+          url: string | null;
+          source_type: string;
+        };
+        relevantChunks = [
+          ...relevantChunks,
+          {
+            id: row.id,
+            document_id: row.document_id,
+            title: doc.title,
+            url: doc.url,
+            source_type: doc.source_type,
+            content: row.content,
+            similarity: 0.2,
+          },
+        ];
+        seenIds.add(row.id);
+      }
+    }
+  }
 
   if (relevantChunks.length === 0) {
     return {
