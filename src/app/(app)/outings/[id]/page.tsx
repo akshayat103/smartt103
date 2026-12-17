@@ -6,8 +6,9 @@ import { Printer, Plus, CheckCircle2, ArrowDownToLine, Pencil, ClipboardCheck } 
 import { Badge } from "@/components/ui";
 import { OutingRsvpPanel } from "@/components/OutingRsvpPanel";
 import { OutingPatrolsPanel } from "@/components/OutingPatrolsPanel";
+import { LEADERSHIP_ROLES, hasAnyRole } from "@/lib/rbac";
 import type { OutingDetails } from "@/lib/outing-rsvp";
-import type { InventoryItem } from "@/lib/types";
+import type { InventoryItem, RoleName } from "@/lib/types";
 
 interface OutingDetail {
   id: string;
@@ -50,6 +51,7 @@ export default function OutingDetailPage() {
     "equipment" | "rsvp" | "manage-rsvp" | "patrols"
   >("equipment");
   const [canManageRsvp, setCanManageRsvp] = useState(false);
+  const [canManageEquipment, setCanManageEquipment] = useState(false);
   const [outing, setOuting] = useState<OutingDetail | null>(null);
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -87,14 +89,17 @@ export default function OutingDetailPage() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [oRes, invRes, rsvpRes] = await Promise.all([
+    const [oRes, invRes, rsvpRes, meRes] = await Promise.all([
       fetch(`/api/outings/${outingId}`).then((r) => r.json()),
       fetch("/api/inventory").then((r) => r.json()),
       fetch(`/api/outings/${outingId}/rsvp`).then((r) => r.json()),
+      fetch("/api/settings").then((r) => r.json()),
     ]);
     setOuting(oRes.outing ?? null);
     setInventory(invRes.items ?? []);
     setCanManageRsvp(Boolean(rsvpRes.canManageRsvp));
+    const userRoles: RoleName[] = meRes.user?.roles ?? [];
+    setCanManageEquipment(hasAnyRole(userRoles, LEADERSHIP_ROLES));
     setLoading(false);
   }, [outingId]);
 
@@ -429,10 +434,11 @@ export default function OutingDetailPage() {
         <>
 
       {/* Assign Equipment Form */}
-      <form
-        onSubmit={handleAssign}
-        className="no-print flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4"
-      >
+      {canManageEquipment && (
+        <form
+          onSubmit={handleAssign}
+          className="no-print flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4"
+        >
         <div className="flex-1 min-w-[220px]">
           <label className="block text-xs font-medium text-slate-700">
             Add Equipment to Outing Checklist
@@ -468,7 +474,8 @@ export default function OutingDetailPage() {
           <Plus className="h-4 w-4" />
           Assign
         </button>
-      </form>
+        </form>
+      )}
 
       {/* Equipment Checklist Table */}
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-xs">
@@ -523,7 +530,7 @@ export default function OutingDetailPage() {
                     </Badge>
                   </td>
                   <td className="px-4 py-3 no-print">
-                    {eq.status === "assigned" && (
+                    {canManageEquipment && eq.status === "assigned" && (
                       <button
                         type="button"
                         onClick={() => handleCheckout(eq.id)}
@@ -533,7 +540,7 @@ export default function OutingDetailPage() {
                         Check Out
                       </button>
                     )}
-                    {eq.status === "checked_out" && (
+                    {canManageEquipment && eq.status === "checked_out" && (
                       <button
                         type="button"
                         onClick={() => openReturnModal(eq.id, eq.item.name, eq.checked_out_quantity)}
