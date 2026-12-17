@@ -111,20 +111,37 @@ export default function WhatsAppPage() {
       fd.append("chatName", exportChatName.trim());
     }
 
-    const res = await fetch("/api/whatsapp/import", { method: "POST", body: fd });
-    const data = await res.json();
-    setImporting(false);
-    if (!res.ok) {
-      setError(data.error || "Import failed");
-      return;
-    }
+    try {
+      const res = await fetch("/api/whatsapp/import", { method: "POST", body: fd });
+      const textBody = await res.text();
+      let data: {
+        error?: string;
+        chatTitle?: string;
+        lineCount?: number;
+        chunkCount?: number;
+      } = {};
+      try {
+        data = textBody ? JSON.parse(textBody) : {};
+      } catch {
+        data = { error: textBody || `Import failed (${res.status})` };
+      }
 
-    setExportFile(null);
-    setExportChatName("");
-    setNotice(
-      `Imported "${data.chatTitle}" (${data.lineCount} lines, ${data.chunkCount} AI chunks indexed).`
-    );
-    load();
+      if (!res.ok) {
+        setError(data.error || `Import failed (${res.status})`);
+        return;
+      }
+
+      setExportFile(null);
+      setExportChatName("");
+      setNotice(
+        `Imported "${data.chatTitle}" (${data.lineCount} lines, ${data.chunkCount} AI chunks indexed).`
+      );
+      load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Upload failed");
+    } finally {
+      setImporting(false);
+    }
   }
 
   function downloadSummary(s: SummaryRow) {

@@ -64,6 +64,25 @@ export async function generateEmbedding(text: string): Promise<number[]> {
   return res.data[0].embedding;
 }
 
+export async function generateEmbeddingsBatch(texts: string[]): Promise<number[][]> {
+  if (texts.length === 0) return [];
+  const openai = getOpenAIClient();
+  const model = process.env.OPENAI_EMBEDDING_MODEL || "text-embedding-3-small";
+  const allEmbeddings: number[][] = [];
+
+  for (let i = 0; i < texts.length; i += 50) {
+    const batch = texts.slice(i, i + 50).map((t) => t.slice(0, 8000));
+    const res = await openai.embeddings.create({
+      model,
+      input: batch,
+    });
+    for (const item of res.data) {
+      allEmbeddings.push(item.embedding);
+    }
+  }
+  return allEmbeddings;
+}
+
 export async function indexKnowledgeDocument(params: {
   sourceType: "google_drive" | "inventory" | "outing" | "wishlist" | "borrowing" | "manual";
   externalId: string;
@@ -131,23 +150,25 @@ export async function indexKnowledgeDocument(params: {
   await admin.from("knowledge_chunks").delete().eq("document_id", doc.id);
 
   const chunks = chunkText(cleaned);
-  for (let i = 0; i < chunks.length; i++) {
-    const embedding = await generateEmbedding(chunks[i]);
-    const { error: chunkErr } = await admin.from("knowledge_chunks").insert({
+  const embeddings = await generateEmbeddingsBatch(chunks);
+
+  for (let i = 0; i < chunks.length; i += 50) {
+    const rows = chunks.slice(i, i + 50).map((chunk, offset) => ({
       document_id: doc.id,
-      chunk_index: i,
-      content: chunks[i],
-      token_count: Math.ceil(chunks[i].length / 4),
-      embedding,
+      chunk_index: i + offset,
+      content: chunk,
+      token_count: Math.ceil(chunk.length / 4),
+      embedding: embeddings[i + offset],
       allowed_roles: allowedRoles,
       metadata: {
         title: params.title,
         source_type: params.sourceType,
-        chunk_index: i,
+        chunk_index: i + offset,
       },
-    });
+    }));
+    const { error: chunkErr } = await admin.from("knowledge_chunks").insert(rows);
     if (chunkErr) {
-      throw new Error(`Failed to insert chunk ${i}: ${chunkErr.message}`);
+      throw new Error(`Failed to insert chunk batch ${i}: ${chunkErr.message}`);
     }
   }
 

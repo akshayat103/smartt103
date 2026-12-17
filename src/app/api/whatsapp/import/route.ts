@@ -7,6 +7,8 @@ import { indexKnowledgeDocument } from "@/lib/rag";
 import { extractZipTextFiles } from "@/lib/zip";
 import { recordAuditLog } from "@/lib/audit";
 
+export const maxDuration = 60;
+
 export async function POST(request: Request) {
   const auth = await requireApiAuth({ roles: ADMIN_ROLES });
   if (auth.error) return auth.error;
