@@ -15,7 +15,11 @@ async function getOutingAndPermissions(outingId: string, userId: string, roles: 
 
   if (error || !outing) return null;
   const meta = parseOutingMeta(outing.notes);
-  const isAdmin = hasAnyRole(roles as never[], ADMIN_ROLES);
+  const isAdmin = hasAnyRole(roles as never[], [
+    "super_admin",
+    "troop_admin",
+    "scoutmaster",
+  ]);
   const isSpl = meta.splUserIds.includes(userId);
   return { admin, outing, meta, isAdmin, isSpl };
 }

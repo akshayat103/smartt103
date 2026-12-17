@@ -2,15 +2,18 @@ import { NextResponse } from "next/server";
 import { requireApiAuth } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { outingSchema } from "@/lib/validation";
-import { ADMIN_ROLES, COMMITTEE_AND_UP, hasAnyRole } from "@/lib/rbac";
+import { ADMIN_ROLES, hasAnyRole } from "@/lib/rbac";
 import { parseOutingMeta, serializeOutingMeta, DEFAULT_RSVP_FIELDS } from "@/lib/outing-rsvp";
 import { recordAuditLog } from "@/lib/audit";
+import type { RoleName } from "@/lib/types";
+
+const OUTING_LEADER_ROLES: RoleName[] = ["super_admin", "troop_admin", "scoutmaster"];
 
 export async function GET() {
   const auth = await requireApiAuth({ permission: "outings.view" });
   if (auth.error) return auth.error;
 
-  const isAdmin = hasAnyRole(auth.ctx.roles, ADMIN_ROLES);
+  const isAdmin = hasAnyRole(auth.ctx.roles, OUTING_LEADER_ROLES) || hasAnyRole(auth.ctx.roles, ADMIN_ROLES);
   const admin = createAdminClient();
   const [{ data, error }, splRes] = await Promise.all([
     admin
@@ -50,7 +53,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const auth = await requireApiAuth({ roles: COMMITTEE_AND_UP });
+  const auth = await requireApiAuth({ roles: OUTING_LEADER_ROLES });
   if (auth.error) return auth.error;
 
   const body = await request.json();
@@ -70,7 +73,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const isAdmin = hasAnyRole(auth.ctx.roles, ADMIN_ROLES);
+  const isAdmin = hasAnyRole(auth.ctx.roles, OUTING_LEADER_ROLES);
   const splUserIds =
     isAdmin && Array.isArray(body.spl_user_ids)
       ? body.spl_user_ids.map(String)

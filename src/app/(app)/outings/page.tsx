@@ -182,14 +182,16 @@ export default function OutingsPage() {
             Plan troop trips, assign equipment checklists, and track checkout/return.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowAdd(true)}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-800"
-        >
-          <Plus className="h-4 w-4" />
-          New Outing
-        </button>
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={() => setShowAdd(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-800"
+          >
+            <Plus className="h-4 w-4" />
+            New Outing
+          </button>
+        )}
       </div>
 
       {loading ? (
@@ -223,22 +225,26 @@ export default function OutingsPage() {
                         <Badge variant={o.status === "completed" ? "green" : "amber"}>
                           {o.status}
                         </Badge>
-                        <button
-                          type="button"
-                          onClick={() => openEdit(o)}
-                          className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                          title="Edit Outing"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => toggleArchive(o)}
-                          className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-amber-700"
-                          title="Archive Outing"
-                        >
-                          <Archive className="h-3.5 w-3.5" />
-                        </button>
+                        {isAdmin && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => openEdit(o)}
+                              className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                              title="Edit Outing"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => toggleArchive(o)}
+                              className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-amber-700"
+                              title="Archive Outing"
+                            >
+                              <Archive className="h-3.5 w-3.5" />
+                            </button>
+                          </>
+                        )}
                       </div>
                     </div>
                     <Link href={`/outings/${o.id}`} className="block group">
@@ -299,16 +305,18 @@ export default function OutingsPage() {
                       <div>
                         <div className="flex items-center justify-between gap-2">
                           <Badge variant="slate">{o.outing_type}</Badge>
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => toggleArchive(o)}
-                              className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50"
-                              title="Restore from Archive"
-                            >
-                              <ArchiveRestore className="h-3.5 w-3.5" /> Restore
-                            </button>
-                          </div>
+                          {isAdmin && (
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => toggleArchive(o)}
+                                className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50"
+                                title="Restore from Archive"
+                              >
+                                <ArchiveRestore className="h-3.5 w-3.5" /> Restore
+                              </button>
+                            </div>
+                          )}
                         </div>
                         <Link href={`/outings/${o.id}`} className="block group">
                           <h3 className="mt-2.5 font-semibold text-slate-800 group-hover:text-emerald-700">

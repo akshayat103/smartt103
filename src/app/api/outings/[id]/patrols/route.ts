@@ -30,7 +30,11 @@ export async function GET(
   }
 
   const meta = parseOutingMeta(outing.notes);
-  const isAdmin = hasAnyRole(auth.ctx.roles, ADMIN_ROLES);
+  const isAdmin = hasAnyRole(auth.ctx.roles, [
+    "super_admin",
+    "troop_admin",
+    "scoutmaster",
+  ]);
   const isSpl = meta.splUserIds.includes(auth.ctx.user.id);
   const canEditPatrols = isAdmin || isSpl;
 
@@ -90,7 +94,11 @@ export async function PATCH(
   }
 
   const meta = parseOutingMeta(outing.notes);
-  const isAdmin = hasAnyRole(auth.ctx.roles, ADMIN_ROLES);
+  const isAdmin = hasAnyRole(auth.ctx.roles, [
+    "super_admin",
+    "troop_admin",
+    "scoutmaster",
+  ]);
   const isSpl = meta.splUserIds.includes(auth.ctx.user.id);
   if (!isAdmin && !isSpl) {
     return NextResponse.json(
