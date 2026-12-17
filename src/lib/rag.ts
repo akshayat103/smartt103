@@ -334,17 +334,32 @@ export async function answerTroopQuestion(params: {
 
   let relevantChunks = chunks.filter((c) => c.similarity >= 0.15);
 
-  // Hybrid keyword fallback for exact names/trips (e.g. "Mission Peak")
-  if (relevantChunks.length < 3) {
-    const keywords = params.question
-      .replace(/[^a-zA-Z0-9\s]/g, " ")
-      .split(/\s+/)
-      .filter((w) => w.length >= 4)
-      .slice(0, 4);
+  // Always run keyword search in parallel for exact names/trips (e.g. "Mission Peak")
+  const stopWords = new Set(["what", "when", "where", "which", "about", "tell", "does", "have", "with", "from", "this", "that", "there"]);
+  const keywords = params.question
+    .replace(/[^a-zA-Z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((w) => w.length >= 3 && !stopWords.has(w.toLowerCase()))
+    .slice(0, 5);
 
-    if (keywords.length > 0) {
+  if (keywords.length > 0) {
+    // 1. Try AND query first (chunks containing ALL keywords, e.g. "Mission" AND "peak")
+    let andQuery = admin
+      .from("knowledge_chunks")
+      .select(
+        "id, document_id, content, allowed_roles, knowledge_documents!inner(title, url, source_type)"
+      )
+      .overlaps("allowed_roles", params.userRoles);
+    for (const kw of keywords.slice(0, 3)) {
+      andQuery = andQuery.ilike("content", `%${kw}%`);
+    }
+    const { data: andRows } = await andQuery.limit(6);
+
+    // 2. Fallback OR query if AND returned fewer than 3
+    let kwRows = andRows ?? [];
+    if (kwRows.length < 3) {
       const orFilter = keywords.map((k) => `content.ilike.%${k}%`).join(",");
-      const { data: kwRows } = await admin
+      const { data: orRows } = await admin
         .from("knowledge_chunks")
         .select(
           "id, document_id, content, allowed_roles, knowledge_documents!inner(title, url, source_type)"
@@ -352,30 +367,30 @@ export async function answerTroopQuestion(params: {
         .overlaps("allowed_roles", params.userRoles)
         .or(orFilter)
         .limit(6);
-
-      const seenIds = new Set(relevantChunks.map((c) => c.id));
-      for (const row of kwRows ?? []) {
-        if (seenIds.has(row.id)) continue;
-        const doc = row.knowledge_documents as unknown as {
-          title: string;
-          url: string | null;
-          source_type: string;
-        };
-        relevantChunks = [
-          ...relevantChunks,
-          {
-            id: row.id,
-            document_id: row.document_id,
-            title: doc.title,
-            url: doc.url,
-            source_type: doc.source_type,
-            content: row.content,
-            similarity: 0.2,
-          },
-        ];
-        seenIds.add(row.id);
-      }
+      kwRows = [...kwRows, ...(orRows ?? [])];
     }
+
+    const seenIds = new Set(relevantChunks.map((c) => c.id));
+    const exactMatches: typeof relevantChunks = [];
+    for (const row of kwRows) {
+      if (seenIds.has(row.id)) continue;
+      const doc = row.knowledge_documents as unknown as {
+        title: string;
+        url: string | null;
+        source_type: string;
+      };
+      exactMatches.push({
+        id: row.id,
+        document_id: row.document_id,
+        title: doc.title,
+        url: doc.url,
+        source_type: doc.source_type,
+        content: row.content,
+        similarity: 0.9,
+      });
+      seenIds.add(row.id);
+    }
+    relevantChunks = [...exactMatches, ...relevantChunks].slice(0, 10);
   }
 
   if (relevantChunks.length === 0) {
