@@ -17,6 +17,7 @@ interface OutingRow {
   patrol_count: number;
   status: string;
   rsvp_enabled?: boolean;
+  spl_user_ids?: string[];
   outing_inventory?: Array<{ id: string }>;
 }
 
@@ -41,6 +42,7 @@ export default function OutingsPage() {
     end_date: "",
     location: "",
     status: "planned",
+    spl_user_ids: [] as string[],
   });
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState({
@@ -100,6 +102,7 @@ export default function OutingsPage() {
       end_date: o.end_date,
       location: o.location ?? "",
       status: o.status,
+      spl_user_ids: o.spl_user_ids ?? [],
     });
   }
 
@@ -425,6 +428,39 @@ export default function OutingsPage() {
                 />
               </div>
             </div>
+            {isAdmin && splCandidates.length > 0 && (
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Assign Senior Patrol Leaders (SPLs)
+                </label>
+                <div className="max-h-36 overflow-y-auto rounded-lg border border-slate-300 p-2 space-y-1">
+                  {splCandidates.map((u) => {
+                    const checked = editForm.spl_user_ids.includes(u.id);
+                    return (
+                      <label
+                        key={u.id}
+                        className="flex items-center gap-2 text-xs text-slate-800 cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) =>
+                            setEditForm((prev) => ({
+                              ...prev,
+                              spl_user_ids: e.target.checked
+                                ? [...prev.spl_user_ids, u.id]
+                                : prev.spl_user_ids.filter((id) => id !== u.id),
+                            }))
+                          }
+                        />
+                        <span>{u.full_name}</span>
+                        <span className="text-slate-400">({u.email})</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             <div className="flex justify-end gap-2">
               <button
                 type="button"

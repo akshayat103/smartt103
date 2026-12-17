@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireApiAuth } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { COMMITTEE_AND_UP, hasAnyRole } from "@/lib/rbac";
+import { ADMIN_ROLES, COMMITTEE_AND_UP, hasAnyRole } from "@/lib/rbac";
 import { parseOutingMeta, serializeOutingMeta } from "@/lib/outing-rsvp";
 
 export async function GET(
@@ -39,6 +39,7 @@ export async function GET(
       ...outing,
       details: meta.details,
       rsvp_enabled: meta.rsvpForm.enabled,
+      spl_user_ids: meta.splUserIds,
     },
   });
 }
@@ -84,6 +85,12 @@ export async function PATCH(
     if (key in body) allowed[key] = body[key];
   }
 
+  let metaChanged = false;
+  if (Array.isArray(body.spl_user_ids) && hasAnyRole(auth.ctx.roles, ADMIN_ROLES)) {
+    meta.splUserIds = body.spl_user_ids.map(String);
+    metaChanged = true;
+  }
+
   if (body.details) {
     meta.details = {
       scoutLeader: String(body.details.scoutLeader ?? meta.details.scoutLeader ?? "TBD"),
@@ -94,6 +101,10 @@ export async function PATCH(
       ),
       summary: String(body.details.summary ?? meta.details.summary ?? ""),
     };
+    metaChanged = true;
+  }
+
+  if (metaChanged) {
     allowed.notes = serializeOutingMeta(meta);
   }
 
