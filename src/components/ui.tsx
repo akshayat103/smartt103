@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { createClient } from "@/lib/supabase/client";
 
 type BadgeVariant = "green" | "amber" | "red" | "blue" | "slate" | "purple";
 
@@ -130,5 +131,73 @@ export function ConfirmModal({
         </div>
       </div>
     </div>
+  );
+}
+
+export interface UserSummary {
+  full_name?: string | null;
+  email?: string | null;
+  admin_label?: string | null;
+  dashboard_preferences?: { admin_label?: string | null } | null;
+}
+
+export function UserTag({
+  user,
+  fallback = "Member",
+  showLabelInline = true,
+}: {
+  user?: UserSummary | null;
+  fallback?: string;
+  showLabelInline?: boolean;
+}) {
+  if (!user) {
+    return <span>{fallback}</span>;
+  }
+  const name = user.full_name || fallback;
+  const email = user.email || "";
+  const label =
+    (typeof user.admin_label === "string" && user.admin_label) ||
+    (typeof user.dashboard_preferences?.admin_label === "string" &&
+      user.dashboard_preferences.admin_label) ||
+    "";
+
+  const tooltip = [name, email, label ? `Label: ${label}` : ""]
+    .filter(Boolean)
+    .join(" • ");
+
+  return (
+    <span className="group relative inline-flex items-center gap-1.5" title={tooltip}>
+      <span className="underline decoration-dotted decoration-slate-300 underline-offset-2">
+        {name}
+      </span>
+      {showLabelInline && label && (
+        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
+          {label}
+        </span>
+      )}
+      <span className="pointer-events-none absolute bottom-full left-0 z-40 mb-1.5 hidden w-max max-w-xs rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs text-white shadow-lg group-hover:block">
+        <span className="block font-semibold">{name}</span>
+        {email && <span className="block text-slate-300">{email}</span>}
+        {label && <span className="block text-emerald-300">Label: {label}</span>}
+      </span>
+    </span>
+  );
+}
+
+export function SignOutButton() {
+  async function handleSignOut() {
+    const supabase = createClient();
+    await supabase.auth.signOut();
+    window.location.href = "/login";
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={handleSignOut}
+      className="mt-5 inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+    >
+      Sign out
+    </button>
   );
 }

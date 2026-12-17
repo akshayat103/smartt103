@@ -2,6 +2,7 @@ import React from "react";
 import { redirect } from "next/navigation";
 import { getAuthContext } from "@/lib/auth";
 import { AppShell } from "@/components/AppShell";
+import { SignOutButton } from "@/components/ui";
 
 export default async function AuthenticatedLayout({
   children,
@@ -25,6 +26,7 @@ export default async function AuthenticatedLayout({
               ? "Your TroopHub account has been suspended. Please contact your Troop Administrator."
               : `Signed in as ${ctx.user.email}. A Troop Admin must approve your account before you can access troop records.`}
           </p>
+          <SignOutButton />
         </div>
       </div>
     );
