@@ -69,6 +69,127 @@ export const DEFAULT_RSVP_FIELDS: RsvpField[] = [
     required: true,
     placeholder: "No / list restrictions",
   },
+  {
+    id: "sec_transportation",
+    label: "Transportation",
+    type: "section",
+    required: false,
+    helperText:
+      "'Drive to' will involve drive to Campsite\n'Drive from' will involve drive from Campsite to Warm Springs Elementary School",
+  },
+  {
+    id: "adult_name",
+    label: "Adult Name",
+    type: "text",
+    required: false,
+    placeholder: "First name Last name",
+  },
+  {
+    id: "adult_phone",
+    label: "Adult Phone number",
+    type: "tel",
+    required: true,
+    placeholder: "(555) 123-4567",
+  },
+  {
+    id: "attending_driving_choice",
+    label: "My scout is attending and I will",
+    type: "select",
+    required: true,
+    options: [
+      "Drive and attend",
+      "Drive to and from, but cannot attend",
+      "Drive to, but cannot attend",
+      "Drive from, but cannot attend",
+      "Cannot drive, but will attend",
+      "Cannot drive or attend",
+    ],
+  },
+  {
+    id: "seat_belts",
+    label: "Number of seat belts not including the driver in your vehicle",
+    type: "number",
+    required: true,
+    placeholder: "e.g. 4",
+  },
+  {
+    id: "vehicle_make_model_year",
+    label: "Make / model / year of vehicle",
+    type: "text",
+    required: true,
+    placeholder: "e.g. Toyota Sienna 2022",
+  },
+  {
+    id: "sec_emergency",
+    label: "Emergency Contact Information",
+    type: "section",
+    required: false,
+  },
+  {
+    id: "emergency_contact_name",
+    label: "Emergency Contact Name",
+    type: "text",
+    required: true,
+    placeholder: "Full name",
+  },
+  {
+    id: "emergency_contact_number",
+    label: "Emergency Contact Number",
+    type: "tel",
+    required: true,
+    placeholder: "(555) 123-4567",
+  },
+  {
+    id: "medical_record_number",
+    label: "Medical Record Number",
+    type: "text",
+    required: true,
+    placeholder: "Medical record / BSA health form #",
+  },
+  {
+    id: "medical_insurance_company",
+    label: "Medical Insurance Company",
+    type: "text",
+    required: true,
+    placeholder: "e.g. Kaiser / Blue Cross",
+  },
+  {
+    id: "alternate_pickup",
+    label:
+      "If I cannot pick up my scout, I give permission to (please provide name and number)",
+    type: "text",
+    required: true,
+    placeholder: "Name & phone number",
+  },
+  {
+    id: "sec_leadership",
+    label: "Leadership Role",
+    type: "section",
+    required: false,
+  },
+  {
+    id: "leadership_role",
+    label:
+      "Do you want to lead the event as a Patrol Leader or Senior Patrol Leader?",
+    type: "select",
+    required: true,
+    options: ["Yes, Patrol Leader", "Yes, SPL", "Yes, ASPL", "No"],
+  },
+  {
+    id: "sec_permission",
+    label: "Parent Permission",
+    type: "section",
+    required: false,
+    helperText:
+      "By entering your name below, you as parent of scout named in this form, give permission for scout to attend this event. In accordance with applicable California law you consent to have the scout treated by licensed medical personnel for any injuries or illness that may arise and that requires immediate medical attention. If you are driving, you will ensure that all occupants are in seats with safety belts and will comply with B.S.A. rules and procedures pertaining to vehicle safety.",
+  },
+  {
+    id: "parent_signature_name",
+    label: "Parent Name",
+    type: "text",
+    required: true,
+    placeholder: "Type parent full name",
+  },
 ];
 
 export interface RsvpTemplatePack {
