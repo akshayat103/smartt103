@@ -89,17 +89,20 @@ export default function OutingDetailPage() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [oRes, invRes, rsvpRes, meRes] = await Promise.all([
+    const [oRes, rsvpRes, meRes] = await Promise.all([
       fetch(`/api/outings/${outingId}`).then((r) => r.json()),
-      fetch("/api/inventory").then((r) => r.json()),
       fetch(`/api/outings/${outingId}/rsvp`).then((r) => r.json()),
       fetch("/api/settings").then((r) => r.json()),
     ]);
     setOuting(oRes.outing ?? null);
-    setInventory(invRes.items ?? []);
     setCanManageRsvp(Boolean(rsvpRes.canManageRsvp));
     const userRoles: RoleName[] = meRes.user?.roles ?? [];
-    setCanManageEquipment(hasAnyRole(userRoles, LEADERSHIP_ROLES));
+    const canEditEquip = hasAnyRole(userRoles, LEADERSHIP_ROLES);
+    setCanManageEquipment(canEditEquip);
+    if (canEditEquip) {
+      const invRes = await fetch("/api/inventory").then((r) => r.json());
+      setInventory(invRes.items ?? []);
+    }
     setLoading(false);
   }, [outingId]);
 
@@ -255,7 +258,15 @@ export default function OutingDetailPage() {
     load();
   }
 
-  if (loading) return <div className="text-sm text-slate-500">Loading outing...</div>;
+  if (loading) {
+    return (
+      <div className="space-y-4 animate-pulse">
+        <div className="h-8 w-64 rounded-lg bg-slate-200" />
+        <div className="h-36 rounded-xl bg-slate-200" />
+        <div className="h-48 rounded-xl bg-slate-200" />
+      </div>
+    );
+  }
   if (!outing) return <div className="text-sm text-rose-600">Outing not found.</div>;
 
   return (
@@ -375,14 +386,14 @@ export default function OutingDetailPage() {
       )}
 
       {/* Outing Sub-Tabs */}
-      <div className="no-print flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+      <div className="no-print inline-flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1">
         <button
           type="button"
           onClick={() => setActiveTab("equipment")}
-          className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+          className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-all ${
             activeTab === "equipment"
-              ? "bg-emerald-700 text-white"
-              : "text-slate-600 hover:bg-slate-100"
+              ? "bg-white text-emerald-800 shadow-xs"
+              : "text-slate-600 hover:text-slate-900"
           }`}
         >
           Equipment Checklist
@@ -390,10 +401,10 @@ export default function OutingDetailPage() {
         <button
           type="button"
           onClick={() => setActiveTab("rsvp")}
-          className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+          className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-all ${
             activeTab === "rsvp"
-              ? "bg-emerald-700 text-white"
-              : "text-slate-600 hover:bg-slate-100"
+              ? "bg-white text-emerald-800 shadow-xs"
+              : "text-slate-600 hover:text-slate-900"
           }`}
         >
           RSVP Form
@@ -401,10 +412,10 @@ export default function OutingDetailPage() {
         <button
           type="button"
           onClick={() => setActiveTab("patrols")}
-          className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+          className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-all ${
             activeTab === "patrols"
-              ? "bg-emerald-700 text-white"
-              : "text-slate-600 hover:bg-slate-100"
+              ? "bg-white text-emerald-800 shadow-xs"
+              : "text-slate-600 hover:text-slate-900"
           }`}
         >
           Patrol Assignment
@@ -413,10 +424,10 @@ export default function OutingDetailPage() {
           <button
             type="button"
             onClick={() => setActiveTab("manage-rsvp")}
-            className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+            className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-all ${
               activeTab === "manage-rsvp"
-                ? "bg-emerald-700 text-white"
-                : "text-slate-600 hover:bg-slate-100"
+                ? "bg-white text-emerald-800 shadow-xs"
+                : "text-slate-600 hover:text-slate-900"
             }`}
           >
             Manage RSVP &amp; Responses

@@ -146,14 +146,14 @@ export default function OutingsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex gap-2 border-b border-slate-200 pb-3">
+      <div className="inline-flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1">
         <button
           type="button"
           onClick={() => setActiveTab("outings")}
-          className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+          className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-all ${
             activeTab === "outings"
-              ? "bg-emerald-700 text-white"
-              : "text-slate-600 hover:bg-slate-100"
+              ? "bg-white text-emerald-800 shadow-xs"
+              : "text-slate-600 hover:text-slate-900"
           }`}
         >
           Outings
@@ -161,10 +161,10 @@ export default function OutingsPage() {
         <button
           type="button"
           onClick={() => setActiveTab("borrowing")}
-          className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+          className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-all ${
             activeTab === "borrowing"
-              ? "bg-emerald-700 text-white"
-              : "text-slate-600 hover:bg-slate-100"
+              ? "bg-white text-emerald-800 shadow-xs"
+              : "text-slate-600 hover:text-slate-900"
           }`}
         >
           Borrowing &amp; Requests
@@ -195,7 +195,11 @@ export default function OutingsPage() {
       </div>
 
       {loading ? (
-        <div className="text-sm text-slate-500">Loading outings...</div>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 animate-pulse">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="h-44 rounded-xl bg-slate-200" />
+          ))}
+        </div>
       ) : activeOutings.length === 0 && archivedOutings.length === 0 ? (
         <EmptyState
           title="No outings planned yet"

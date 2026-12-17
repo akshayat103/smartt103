@@ -144,16 +144,16 @@ export default function AdminPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+      <div className="inline-flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1">
         {isAdmin && (
           <>
             <button
               type="button"
               onClick={() => setActiveTab("users")}
-              className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+              className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-all ${
                 activeTab === "users"
-                  ? "bg-emerald-700 text-white"
-                  : "text-slate-600 hover:bg-slate-100"
+                  ? "bg-white text-emerald-800 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
               }`}
             >
               Users &amp; Assistant
@@ -161,10 +161,10 @@ export default function AdminPage() {
             <button
               type="button"
               onClick={() => setActiveTab("google-drive")}
-              className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+              className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-all ${
                 activeTab === "google-drive"
-                  ? "bg-emerald-700 text-white"
-                  : "text-slate-600 hover:bg-slate-100"
+                  ? "bg-white text-emerald-800 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
               }`}
             >
               Google Drive
@@ -172,10 +172,10 @@ export default function AdminPage() {
             <button
               type="button"
               onClick={() => setActiveTab("whatsapp")}
-              className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+              className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-all ${
                 activeTab === "whatsapp"
-                  ? "bg-emerald-700 text-white"
-                  : "text-slate-600 hover:bg-slate-100"
+                  ? "bg-white text-emerald-800 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
               }`}
             >
               WhatsApp
@@ -183,10 +183,10 @@ export default function AdminPage() {
             <button
               type="button"
               onClick={() => setActiveTab("settings")}
-              className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+              className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-all ${
                 activeTab === "settings"
-                  ? "bg-emerald-700 text-white"
-                  : "text-slate-600 hover:bg-slate-100"
+                  ? "bg-white text-emerald-800 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
               }`}
             >
               Settings

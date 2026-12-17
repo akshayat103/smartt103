@@ -200,14 +200,14 @@ export default function InventoryPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex gap-2 border-b border-slate-200 pb-3">
+      <div className="inline-flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1">
         <button
           type="button"
           onClick={() => setActiveTab("inventory")}
-          className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+          className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-all ${
             activeTab === "inventory"
-              ? "bg-emerald-700 text-white"
-              : "text-slate-600 hover:bg-slate-100"
+              ? "bg-white text-emerald-800 shadow-xs"
+              : "text-slate-600 hover:text-slate-900"
           }`}
         >
           Inventory
@@ -215,10 +215,10 @@ export default function InventoryPage() {
         <button
           type="button"
           onClick={() => setActiveTab("wishlist")}
-          className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+          className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-all ${
             activeTab === "wishlist"
-              ? "bg-emerald-700 text-white"
-              : "text-slate-600 hover:bg-slate-100"
+              ? "bg-white text-emerald-800 shadow-xs"
+              : "text-slate-600 hover:text-slate-900"
           }`}
         >
           Wishlist
@@ -301,7 +301,11 @@ export default function InventoryPage() {
 
       {/* Inventory Table */}
       {loading ? (
-        <div className="text-sm text-slate-500">Loading inventory...</div>
+        <div className="space-y-2 animate-pulse">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-14 rounded-xl bg-slate-200" />
+          ))}
+        </div>
       ) : items.length === 0 ? (
         <EmptyState
           title="No inventory items found"
