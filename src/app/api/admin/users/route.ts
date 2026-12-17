@@ -33,10 +33,14 @@ export async function GET() {
     rolesByUser.set(ur.user_id, list);
   }
 
-  const enrichedUsers = (users ?? []).map((u) => ({
-    ...u,
-    user_roles: rolesByUser.get(u.id) ?? [],
-  }));
+  const enrichedUsers = (users ?? []).map((u) => {
+    const prefs = (u.dashboard_preferences ?? {}) as Record<string, unknown>;
+    return {
+      ...u,
+      admin_label: typeof prefs.admin_label === "string" ? prefs.admin_label : "",
+      user_roles: rolesByUser.get(u.id) ?? [],
+    };
+  });
 
   return NextResponse.json({
     users: enrichedUsers,
@@ -105,6 +109,24 @@ export async function PATCH(request: Request) {
         status: body.status,
         approved_by: body.status === "active" ? auth.ctx.user.id : null,
         approved_at: body.status === "active" ? new Date().toISOString() : null,
+      })
+      .eq("id", userId);
+  }
+
+  if (typeof body.admin_label === "string") {
+    const { data: current } = await admin
+      .from("users")
+      .select("dashboard_preferences")
+      .eq("id", userId)
+      .single();
+    const prefs = ((current?.dashboard_preferences as Record<string, unknown>) ?? {});
+    await admin
+      .from("users")
+      .update({
+        dashboard_preferences: {
+          ...prefs,
+          admin_label: body.admin_label.trim(),
+        },
       })
       .eq("id", userId);
   }

@@ -10,6 +10,7 @@ interface AdminUser {
   email: string;
   full_name: string;
   status: "pending" | "active" | "suspended";
+  admin_label?: string;
   user_roles?: Array<{ role?: { name: string; display_name: string } | null }>;
 }
 
@@ -23,6 +24,7 @@ interface AuditLog {
 
 export default function AdminPage() {
   const [users, setUsers] = useState<AdminUser[]>([]);
+  const [labels, setLabels] = useState<Record<string, string>>({});
   const [logs, setLogs] = useState<AuditLog[]>([]);
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState("parent");
@@ -39,7 +41,13 @@ export default function AdminPage() {
       fetch("/api/admin/chatbot").then((r) => r.json()),
       fetch("/api/admin/audit-logs").then((r) => r.json()),
     ]);
-    setUsers(uRes.users ?? []);
+    const loadedUsers: AdminUser[] = uRes.users ?? [];
+    setUsers(loadedUsers);
+    const labelMap: Record<string, string> = {};
+    for (const u of loadedUsers) {
+      labelMap[u.id] = u.admin_label ?? "";
+    }
+    setLabels(labelMap);
     setLogs(lRes.logs ?? []);
     if (cRes.config) {
       setChatbotCfg({
@@ -75,6 +83,16 @@ export default function AdminPage() {
       body: JSON.stringify({ user_id: userId, ...payload }),
     });
     load();
+  }
+
+  async function saveLabel(userId: string) {
+    const value = labels[userId] ?? "";
+    await fetch("/api/admin/users", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ user_id: userId, admin_label: value }),
+    });
+    setMessage("Label saved.");
   }
 
   async function declineUser(userId: string, email: string) {
@@ -161,6 +179,7 @@ export default function AdminPage() {
               <tr>
                 <th className="px-3 py-2">Name</th>
                 <th className="px-3 py-2">Email</th>
+                <th className="px-3 py-2">Label / Note</th>
                 <th className="px-3 py-2">Status</th>
                 <th className="px-3 py-2">Role</th>
                 <th className="px-3 py-2">Actions</th>
@@ -173,6 +192,23 @@ export default function AdminPage() {
                   <tr key={u.id}>
                     <td className="px-3 py-2.5 font-medium">{u.full_name}</td>
                     <td className="px-3 py-2.5 text-slate-600">{u.email}</td>
+                    <td className="px-3 py-2.5">
+                      <input
+                        type="text"
+                        placeholder="e.g. Parent of Alex"
+                        value={labels[u.id] ?? ""}
+                        onChange={(e) =>
+                          setLabels((prev) => ({ ...prev, [u.id]: e.target.value }))
+                        }
+                        onBlur={() => saveLabel(u.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.currentTarget.blur();
+                          }
+                        }}
+                        className="w-44 rounded border border-slate-300 px-2 py-1 text-xs text-slate-800 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none"
+                      />
+                    </td>
                     <td className="px-3 py-2.5">
                       <Badge
                         variant={
