@@ -2,26 +2,50 @@ import { NextResponse } from "next/server";
 import { requireApiAuth } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { outingSchema } from "@/lib/validation";
-import { COMMITTEE_AND_UP } from "@/lib/rbac";
+import { ADMIN_ROLES, COMMITTEE_AND_UP, hasAnyRole } from "@/lib/rbac";
+import { parseOutingMeta, serializeOutingMeta, DEFAULT_RSVP_FIELDS } from "@/lib/outing-rsvp";
 import { recordAuditLog } from "@/lib/audit";
 
 export async function GET() {
   const auth = await requireApiAuth({ permission: "outings.view" });
   if (auth.error) return auth.error;
 
+  const isAdmin = hasAnyRole(auth.ctx.roles, ADMIN_ROLES);
   const admin = createAdminClient();
-  const { data, error } = await admin
-    .from("outings")
-    .select(
-      "*, organizer:users!outings_organizer_id_fkey(id, full_name, email), outing_inventory(id, required_quantity, assigned_quantity, checked_out_quantity, returned_quantity, status, item:inventory_items(id, name, available_quantity))"
-    )
-    .order("start_date", { ascending: true });
+  const [{ data, error }, splRes] = await Promise.all([
+    admin
+      .from("outings")
+      .select(
+        "*, organizer:users!outings_organizer_id_fkey(id, full_name, email, dashboard_preferences), outing_inventory(id, required_quantity, assigned_quantity, checked_out_quantity, returned_quantity, status, item:inventory_items(id, name, available_quantity))"
+      )
+      .order("start_date", { ascending: true }),
+    isAdmin
+      ? admin
+          .from("users")
+          .select("id, full_name, email")
+          .eq("status", "active")
+          .order("full_name", { ascending: true })
+      : Promise.resolve({ data: [] }),
+  ]);
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  return NextResponse.json({ outings: data ?? [] });
+  const enriched = (data ?? []).map((o) => {
+    const meta = parseOutingMeta(o.notes);
+    return {
+      ...o,
+      rsvp_enabled: meta.rsvpForm.enabled,
+      spl_user_ids: meta.splUserIds,
+    };
+  });
+
+  return NextResponse.json({
+    outings: enriched,
+    isAdmin,
+    splCandidates: splRes.data ?? [],
+  });
 }
 
 export async function POST(request: Request) {
@@ -45,11 +69,29 @@ export async function POST(request: Request) {
     );
   }
 
+  const isAdmin = hasAnyRole(auth.ctx.roles, ADMIN_ROLES);
+  const splUserIds =
+    isAdmin && Array.isArray(body.spl_user_ids)
+      ? body.spl_user_ids.map(String)
+      : [];
+
+  const serializedNotes = serializeOutingMeta({
+    plainNotes: input.notes ?? "",
+    splUserIds,
+    rsvpForm: {
+      enabled: Boolean(body.rsvp_enabled),
+      title: `${input.name} RSVP`,
+      instructions: "Please complete this RSVP form if you plan to attend.",
+      fields: DEFAULT_RSVP_FIELDS,
+    },
+  });
+
   const admin = createAdminClient();
   const { data: outing, error } = await admin
     .from("outings")
     .insert({
       ...input,
+      notes: serializedNotes,
       organizer_id: auth.ctx.user.id,
       created_by: auth.ctx.user.id,
     })

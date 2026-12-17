@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { Printer, Plus, CheckCircle2, ArrowDownToLine } from "lucide-react";
 import { Badge } from "@/components/ui";
+import { OutingRsvpPanel } from "@/components/OutingRsvpPanel";
 import type { InventoryItem } from "@/lib/types";
 
 interface OutingDetail {
@@ -43,6 +44,8 @@ export default function OutingDetailPage() {
   const params = useParams<{ id: string }>();
   const outingId = params.id;
 
+  const [activeTab, setActiveTab] = useState<"equipment" | "rsvp" | "manage-rsvp">("equipment");
+  const [canManageRsvp, setCanManageRsvp] = useState(false);
   const [outing, setOuting] = useState<OutingDetail | null>(null);
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -65,12 +68,14 @@ export default function OutingDetailPage() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [oRes, invRes] = await Promise.all([
+    const [oRes, invRes, rsvpRes] = await Promise.all([
       fetch(`/api/outings/${outingId}`).then((r) => r.json()),
       fetch("/api/inventory").then((r) => r.json()),
+      fetch(`/api/outings/${outingId}/rsvp`).then((r) => r.json()),
     ]);
     setOuting(oRes.outing ?? null);
     setInventory(invRes.items ?? []);
+    setCanManageRsvp(Boolean(rsvpRes.canManageRsvp));
     setLoading(false);
   }, [outingId]);
 
@@ -204,6 +209,52 @@ export default function OutingDetailPage() {
       {error && (
         <div className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</div>
       )}
+
+      {/* Outing Sub-Tabs */}
+      <div className="no-print flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+        <button
+          type="button"
+          onClick={() => setActiveTab("equipment")}
+          className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+            activeTab === "equipment"
+              ? "bg-emerald-700 text-white"
+              : "text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          Equipment Checklist
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("rsvp")}
+          className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+            activeTab === "rsvp"
+              ? "bg-emerald-700 text-white"
+              : "text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          RSVP Form
+        </button>
+        {canManageRsvp && (
+          <button
+            type="button"
+            onClick={() => setActiveTab("manage-rsvp")}
+            className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+              activeTab === "manage-rsvp"
+                ? "bg-emerald-700 text-white"
+                : "text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            Manage RSVP &amp; Responses
+          </button>
+        )}
+      </div>
+
+      {activeTab === "rsvp" ? (
+        <OutingRsvpPanel outingId={outingId} mode="member" />
+      ) : activeTab === "manage-rsvp" && canManageRsvp ? (
+        <OutingRsvpPanel outingId={outingId} mode="manage" />
+      ) : (
+        <>
 
       {/* Assign Equipment Form */}
       <form
@@ -439,6 +490,8 @@ export default function OutingDetailPage() {
             </div>
           </form>
         </div>
+      )}
+        </>
       )}
     </div>
   );

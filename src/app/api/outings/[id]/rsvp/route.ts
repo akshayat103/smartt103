@@ -1,0 +1,240 @@
+import { NextResponse } from "next/server";
+import { requireApiAuth } from "@/lib/auth";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { ADMIN_ROLES, hasAnyRole } from "@/lib/rbac";
+import { parseOutingMeta, serializeOutingMeta } from "@/lib/outing-rsvp";
+import { recordAuditLog } from "@/lib/audit";
+
+async function getOutingAndPermissions(outingId: string, userId: string, roles: string[]) {
+  const admin = createAdminClient();
+  const { data: outing, error } = await admin
+    .from("outings")
+    .select("*")
+    .eq("id", outingId)
+    .single();
+
+  if (error || !outing) return null;
+  const meta = parseOutingMeta(outing.notes);
+  const isAdmin = hasAnyRole(roles as never[], ADMIN_ROLES);
+  const isSpl = meta.splUserIds.includes(userId);
+  return { admin, outing, meta, isAdmin, isSpl };
+}
+
+export async function GET(
+  _req: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const auth = await requireApiAuth({ permission: "outings.view" });
+  if (auth.error) return auth.error;
+
+  const { id: outingId } = await context.params;
+  const info = await getOutingAndPermissions(
+    outingId,
+    auth.ctx.user.id,
+    auth.ctx.roles
+  );
+  if (!info) {
+    return NextResponse.json({ error: "Outing not found" }, { status: 404 });
+  }
+
+  const { admin, meta, isAdmin, isSpl } = info;
+  const canManageRsvp = isAdmin || isSpl;
+
+  const { data: myResponse } = await admin
+    .from("outing_participants")
+    .select("*")
+    .eq("outing_id", outingId)
+    .eq("user_id", auth.ctx.user.id)
+    .maybeSingle();
+
+  let responses: unknown[] = [];
+  if (canManageRsvp) {
+    const { data: allRows } = await admin
+      .from("outing_participants")
+      .select("*, user:users(id, full_name, email, dashboard_preferences)")
+      .eq("outing_id", outingId)
+      .order("created_at", { ascending: false });
+    responses = allRows ?? [];
+  }
+
+  let splCandidates: Array<{ id: string; full_name: string; email: string }> = [];
+  if (isAdmin) {
+    const { data: users } = await admin
+      .from("users")
+      .select("id, full_name, email")
+      .eq("status", "active")
+      .order("full_name", { ascending: true });
+    splCandidates = users ?? [];
+  }
+
+  return NextResponse.json({
+    rsvpForm: meta.rsvpForm,
+    splUserIds: meta.splUserIds,
+    canManageRsvp,
+    isAdmin,
+    myResponse: myResponse ?? null,
+    responses,
+    splCandidates,
+  });
+}
+
+export async function PATCH(
+  request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const auth = await requireApiAuth();
+  if (auth.error) return auth.error;
+
+  const { id: outingId } = await context.params;
+  const info = await getOutingAndPermissions(
+    outingId,
+    auth.ctx.user.id,
+    auth.ctx.roles
+  );
+  if (!info) {
+    return NextResponse.json({ error: "Outing not found" }, { status: 404 });
+  }
+
+  const { admin, meta, isAdmin, isSpl } = info;
+  if (!isAdmin && !isSpl) {
+    return NextResponse.json(
+      { error: "Forbidden: only SPL, Scoutmaster, or Admins can manage RSVP settings" },
+      { status: 403 }
+    );
+  }
+
+  const body = await request.json();
+  if (Array.isArray(body.splUserIds)) {
+    if (!isAdmin) {
+      return NextResponse.json(
+        { error: "Only Scoutmaster, Troop Admin, or Super Admin can assign SPLs" },
+        { status: 403 }
+      );
+    }
+    meta.splUserIds = body.splUserIds.map(String);
+  }
+
+  if (body.rsvpForm) {
+    meta.rsvpForm = {
+      enabled: Boolean(body.rsvpForm.enabled),
+      title: String(body.rsvpForm.title || "Outing RSVP"),
+      instructions: String(body.rsvpForm.instructions || ""),
+      fields: Array.isArray(body.rsvpForm.fields)
+        ? body.rsvpForm.fields
+        : meta.rsvpForm.fields,
+    };
+  }
+
+  const { error } = await admin
+    .from("outings")
+    .update({ notes: serializeOutingMeta(meta) })
+    .eq("id", outingId);
+
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  await recordAuditLog({
+    actorId: auth.ctx.user.id,
+    action: "outing.rsvp_config.update",
+    entityType: "outing",
+    entityId: outingId,
+    newValues: { splUserIds: meta.splUserIds, enabled: meta.rsvpForm.enabled },
+  });
+
+  return NextResponse.json({
+    rsvpForm: meta.rsvpForm,
+    splUserIds: meta.splUserIds,
+  });
+}
+
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const auth = await requireApiAuth({ permission: "outings.view" });
+  if (auth.error) return auth.error;
+
+  const { id: outingId } = await context.params;
+  const info = await getOutingAndPermissions(
+    outingId,
+    auth.ctx.user.id,
+    auth.ctx.roles
+  );
+  if (!info) {
+    return NextResponse.json({ error: "Outing not found" }, { status: 404 });
+  }
+
+  const { admin, meta } = info;
+  if (!meta.rsvpForm.enabled) {
+    return NextResponse.json(
+      { error: "RSVP form is not open for this outing yet" },
+      { status: 400 }
+    );
+  }
+
+  const body = await request.json();
+  const participantName = String(
+    body.participant_name || auth.ctx.user.full_name || "Member"
+  ).trim();
+  const participantType =
+    body.participant_type === "adult" ? "adult" : "scout";
+  const rsvpStatus =
+    body.rsvp_status === "declined" ? "declined" : "confirmed";
+  const patrolName = String(body.patrol_name ?? body.answers?.patrol ?? "").trim() || null;
+  const answersJson = JSON.stringify({
+    answers: body.answers ?? {},
+    submitted_at: new Date().toISOString(),
+  });
+
+  const { data: existing } = await admin
+    .from("outing_participants")
+    .select("id")
+    .eq("outing_id", outingId)
+    .eq("user_id", auth.ctx.user.id)
+    .maybeSingle();
+
+  let saved;
+  if (existing) {
+    const { data, error } = await admin
+      .from("outing_participants")
+      .update({
+        participant_name: participantName,
+        participant_type: participantType,
+        patrol_name: patrolName,
+        rsvp_status: rsvpStatus,
+        role: answersJson,
+      })
+      .eq("id", existing.id)
+      .select("*")
+      .single();
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    saved = data;
+  } else {
+    const { data, error } = await admin
+      .from("outing_participants")
+      .insert({
+        outing_id: outingId,
+        user_id: auth.ctx.user.id,
+        participant_name: participantName,
+        participant_type: participantType,
+        patrol_name: patrolName,
+        rsvp_status: rsvpStatus,
+        role: answersJson,
+      })
+      .select("*")
+      .single();
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    saved = data;
+  }
+
+  await recordAuditLog({
+    actorId: auth.ctx.user.id,
+    action: "outing.rsvp.submit",
+    entityType: "outing_participant",
+    entityId: saved?.id ?? outingId,
+    newValues: { participantName, participantType, rsvpStatus },
+  });
+
+  return NextResponse.json({ response: saved }, { status: 201 });
+}

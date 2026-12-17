@@ -16,12 +16,21 @@ interface OutingRow {
   expected_attendance: number;
   patrol_count: number;
   status: string;
+  rsvp_enabled?: boolean;
   outing_inventory?: Array<{ id: string }>;
+}
+
+interface SplCandidate {
+  id: string;
+  full_name: string;
+  email: string;
 }
 
 export default function OutingsPage() {
   const [activeTab, setActiveTab] = useState<"outings" | "borrowing">("outings");
   const [outings, setOutings] = useState<OutingRow[]>([]);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [splCandidates, setSplCandidates] = useState<SplCandidate[]>([]);
   const [loading, setLoading] = useState(true);
   const [showAdd, setShowAdd] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,6 +43,8 @@ export default function OutingsPage() {
     location: "",
     patrol_count: 2,
     expected_attendance: 20,
+    spl_user_ids: [] as string[],
+    rsvp_enabled: true,
   });
 
   async function loadOutings() {
@@ -41,6 +52,8 @@ export default function OutingsPage() {
     const res = await fetch("/api/outings");
     const data = await res.json();
     setOutings(data.outings ?? []);
+    setIsAdmin(Boolean(data.isAdmin));
+    setSplCandidates(data.splCandidates ?? []);
     setLoading(false);
   }
 
@@ -246,6 +259,47 @@ export default function OutingsPage() {
                 />
               </div>
             </div>
+            {isAdmin && splCandidates.length > 0 && (
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Assign Senior Patrol Leaders (SPLs)
+                </label>
+                <div className="max-h-36 overflow-y-auto rounded-lg border border-slate-300 p-2 space-y-1">
+                  {splCandidates.map((u) => {
+                    const checked = form.spl_user_ids.includes(u.id);
+                    return (
+                      <label
+                        key={u.id}
+                        className="flex items-center gap-2 text-xs text-slate-800 cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) =>
+                            setForm((prev) => ({
+                              ...prev,
+                              spl_user_ids: e.target.checked
+                                ? [...prev.spl_user_ids, u.id]
+                                : prev.spl_user_ids.filter((id) => id !== u.id),
+                            }))
+                          }
+                        />
+                        <span>{u.full_name}</span>
+                        <span className="text-slate-400">({u.email})</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
+              <input
+                type="checkbox"
+                checked={form.rsvp_enabled}
+                onChange={(e) => setForm({ ...form, rsvp_enabled: e.target.checked })}
+              />
+              Open RSVP Form for members immediately
+            </label>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
