@@ -2,9 +2,10 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { Printer, Plus, CheckCircle2, ArrowDownToLine } from "lucide-react";
+import { Printer, Plus, CheckCircle2, ArrowDownToLine, Pencil, ClipboardCheck } from "lucide-react";
 import { Badge } from "@/components/ui";
 import { OutingRsvpPanel } from "@/components/OutingRsvpPanel";
+import type { OutingDetails } from "@/lib/outing-rsvp";
 import type { InventoryItem } from "@/lib/types";
 
 interface OutingDetail {
@@ -14,10 +15,10 @@ interface OutingDetail {
   start_date: string;
   end_date: string;
   location: string | null;
-  patrol_count: number;
-  expected_attendance: number;
   description: string | null;
   status: string;
+  rsvp_enabled?: boolean;
+  details?: OutingDetails;
   equipment: Array<{
     id: string;
     required_quantity: number;
@@ -64,6 +65,21 @@ export default function OutingDetailPage() {
   });
   const [returnPhoto, setReturnPhoto] = useState<File | null>(null);
   const [returning, setReturning] = useState(false);
+  const [showEditDetails, setShowEditDetails] = useState(false);
+  const [detailsForm, setDetailsForm] = useState({
+    name: "",
+    outing_type: "campout",
+    start_date: "",
+    end_date: "",
+    location: "",
+    status: "planned",
+    scoutLeader: "TBD",
+    adultLeader: "TBD",
+    eventLabel: "",
+    permissionSlipDeadline: "",
+    summary: "",
+  });
+  const [savingDetails, setSavingDetails] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -180,6 +196,57 @@ export default function OutingDetailPage() {
     load();
   }
 
+  function openEditDetails() {
+    if (!outing) return;
+    setDetailsForm({
+      name: outing.name,
+      outing_type: outing.outing_type,
+      start_date: outing.start_date,
+      end_date: outing.end_date,
+      location: outing.location ?? "",
+      status: outing.status,
+      scoutLeader: outing.details?.scoutLeader ?? "TBD",
+      adultLeader: outing.details?.adultLeader ?? "TBD",
+      eventLabel: outing.details?.eventLabel ?? "",
+      permissionSlipDeadline: outing.details?.permissionSlipDeadline ?? "",
+      summary: outing.details?.summary ?? outing.description ?? "",
+    });
+    setShowEditDetails(true);
+  }
+
+  async function handleSaveDetails(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingDetails(true);
+    setError(null);
+    const res = await fetch(`/api/outings/${outingId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: detailsForm.name,
+        outing_type: detailsForm.outing_type,
+        start_date: detailsForm.start_date,
+        end_date: detailsForm.end_date,
+        location: detailsForm.location || null,
+        status: detailsForm.status,
+        details: {
+          scoutLeader: detailsForm.scoutLeader,
+          adultLeader: detailsForm.adultLeader,
+          eventLabel: detailsForm.eventLabel,
+          permissionSlipDeadline: detailsForm.permissionSlipDeadline,
+          summary: detailsForm.summary,
+        },
+      }),
+    });
+    setSavingDetails(false);
+    if (!res.ok) {
+      const d = await res.json();
+      setError(d.error || "Failed to update outing details");
+      return;
+    }
+    setShowEditDetails(false);
+    load();
+  }
+
   if (loading) return <div className="text-sm text-slate-500">Loading outing...</div>;
   if (!outing) return <div className="text-sm text-rose-600">Outing not found.</div>;
 
@@ -192,19 +259,108 @@ export default function OutingDetailPage() {
             <Badge variant="blue">{outing.outing_type}</Badge>
           </div>
           <p className="mt-1 text-sm text-slate-600">
-            {outing.start_date} to {outing.end_date} • {outing.location || "Location TBD"} •{" "}
-            {outing.expected_attendance} expected ({outing.patrol_count} patrols)
+            {outing.start_date} to {outing.end_date} • {outing.location || "Location TBD"}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => window.print()}
-          className="no-print inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-        >
-          <Printer className="h-4 w-4" />
-          Print Checklist
-        </button>
+        <div className="no-print flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab("rsvp")}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-800"
+          >
+            <ClipboardCheck className="h-4 w-4" />
+            RSVP Now
+          </button>
+          {canManageRsvp && (
+            <button
+              type="button"
+              onClick={openEditDetails}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <Pencil className="h-4 w-4" />
+              Edit Details
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            <Printer className="h-4 w-4" />
+            Print Checklist
+          </button>
+        </div>
       </div>
+
+      {/* Outing Details & Camping Info Card */}
+      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+        <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-5">
+          <div>
+            <span className="block text-[11px] font-semibold uppercase text-slate-400">
+              Scout Leader
+            </span>
+            <span className="font-medium text-slate-900">
+              {outing.details?.scoutLeader || "TBD"}
+            </span>
+          </div>
+          <div>
+            <span className="block text-[11px] font-semibold uppercase text-slate-400">
+              Adult Leader
+            </span>
+            <span className="font-medium text-slate-900">
+              {outing.details?.adultLeader || "TBD"}
+            </span>
+          </div>
+          <div>
+            <span className="block text-[11px] font-semibold uppercase text-slate-400">
+              Event
+            </span>
+            <span className="font-medium text-slate-900">
+              {outing.details?.eventLabel || outing.name}
+            </span>
+          </div>
+          <div>
+            <span className="block text-[11px] font-semibold uppercase text-slate-400">
+              Permission Slip Deadline
+            </span>
+            <span className="font-medium text-slate-900">
+              {outing.details?.permissionSlipDeadline || "TBD"}
+            </span>
+          </div>
+          <div>
+            <span className="block text-[11px] font-semibold uppercase text-slate-400">
+              Location
+            </span>
+            <span className="font-medium text-slate-900">
+              {outing.location || "TBD"}
+            </span>
+          </div>
+        </div>
+
+        {(outing.details?.summary || outing.description) && (
+          <div className="border-t border-slate-100 pt-3">
+            <span className="block text-[11px] font-semibold uppercase text-slate-400 mb-1">
+              Summary &amp; Camping Details
+            </span>
+            <p className="text-sm text-slate-700 whitespace-pre-wrap leading-relaxed">
+              {outing.details?.summary || outing.description}
+            </p>
+          </div>
+        )}
+
+        <div className="no-print flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+          <span className="text-xs text-slate-500">
+            Planning to attend? Please submit your RSVP before the deadline.
+          </span>
+          <button
+            type="button"
+            onClick={() => setActiveTab("rsvp")}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
+          >
+            Go to RSVP Form →
+          </button>
+        </div>
+      </section>
 
       {error && (
         <div className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</div>
@@ -492,6 +648,165 @@ export default function OutingDetailPage() {
         </div>
       )}
         </>
+      )}
+
+      {/* Edit Outing Details Modal */}
+      {showEditDetails && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <form
+            onSubmit={handleSaveDetails}
+            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-slate-900">Edit Outing Details</h3>
+              <button
+                type="button"
+                onClick={() => setShowEditDetails(false)}
+                className="text-sm text-slate-500"
+              >
+                Close
+              </button>
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-slate-700">Outing Name *</label>
+                <input
+                  required
+                  value={detailsForm.name}
+                  onChange={(e) => setDetailsForm({ ...detailsForm, name: e.target.value })}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700">Scout Leader</label>
+                <input
+                  placeholder="e.g. TBD or Alex Smith"
+                  value={detailsForm.scoutLeader}
+                  onChange={(e) =>
+                    setDetailsForm({ ...detailsForm, scoutLeader: e.target.value })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700">Adult Leader</label>
+                <input
+                  placeholder="e.g. TBD or Ravi S."
+                  value={detailsForm.adultLeader}
+                  onChange={(e) =>
+                    setDetailsForm({ ...detailsForm, adultLeader: e.target.value })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700">Event Description</label>
+                <input
+                  placeholder="e.g. 12th Dec 2026 backpack hiking camping"
+                  value={detailsForm.eventLabel}
+                  onChange={(e) =>
+                    setDetailsForm({ ...detailsForm, eventLabel: e.target.value })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700">
+                  Deadline for Permission Slip
+                </label>
+                <input
+                  placeholder="e.g. 21st Nov 2026 @ 8PM"
+                  value={detailsForm.permissionSlipDeadline}
+                  onChange={(e) =>
+                    setDetailsForm({
+                      ...detailsForm,
+                      permissionSlipDeadline: e.target.value,
+                    })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700">Location</label>
+                <input
+                  placeholder="e.g. Mission Peak"
+                  value={detailsForm.location}
+                  onChange={(e) =>
+                    setDetailsForm({ ...detailsForm, location: e.target.value })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700">Status</label>
+                <select
+                  value={detailsForm.status}
+                  onChange={(e) => setDetailsForm({ ...detailsForm, status: e.target.value })}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                >
+                  <option value="planned">Planned</option>
+                  <option value="active">Active</option>
+                  <option value="completed">Completed</option>
+                  <option value="cancelled">Cancelled</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700">Start Date *</label>
+                <input
+                  type="date"
+                  required
+                  value={detailsForm.start_date}
+                  onChange={(e) =>
+                    setDetailsForm({ ...detailsForm, start_date: e.target.value })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700">End Date *</label>
+                <input
+                  type="date"
+                  required
+                  value={detailsForm.end_date}
+                  onChange={(e) =>
+                    setDetailsForm({ ...detailsForm, end_date: e.target.value })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-slate-700">
+                  Summary &amp; Camping Details
+                </label>
+                <textarea
+                  rows={6}
+                  placeholder="Distance, elevation gain, staging area, camping details..."
+                  value={detailsForm.summary}
+                  onChange={(e) =>
+                    setDetailsForm({ ...detailsForm, summary: e.target.value })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowEditDetails(false)}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingDetails}
+                className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+              >
+                {savingDetails ? "Saving..." : "Save Details"}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
     </div>
   );

@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { requireApiAuth } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { COMMITTEE_AND_UP } from "@/lib/rbac";
+import { COMMITTEE_AND_UP, hasAnyRole } from "@/lib/rbac";
+import { parseOutingMeta, serializeOutingMeta } from "@/lib/outing-rsvp";
 
 export async function GET(
   _req: Request,
@@ -32,19 +33,43 @@ export async function GET(
     return NextResponse.json({ error: "Outing not found" }, { status: 404 });
   }
 
-  return NextResponse.json({ outing });
+  const meta = parseOutingMeta(outing.notes);
+  return NextResponse.json({
+    outing: {
+      ...outing,
+      details: meta.details,
+      rsvp_enabled: meta.rsvpForm.enabled,
+    },
+  });
 }
 
 export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireApiAuth({ roles: COMMITTEE_AND_UP });
+  const auth = await requireApiAuth();
   if (auth.error) return auth.error;
 
   const { id } = await context.params;
   const body = await request.json();
   const admin = createAdminClient();
+
+  const { data: existing } = await admin
+    .from("outings")
+    .select("*")
+    .eq("id", id)
+    .single();
+  if (!existing) {
+    return NextResponse.json({ error: "Outing not found" }, { status: 404 });
+  }
+
+  const meta = parseOutingMeta(existing.notes);
+  const canEdit =
+    hasAnyRole(auth.ctx.roles, COMMITTEE_AND_UP) ||
+    meta.splUserIds.includes(auth.ctx.user.id);
+  if (!canEdit) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
   const allowed: Record<string, unknown> = {};
   for (const key of [
@@ -54,12 +79,22 @@ export async function PATCH(
     "start_date",
     "end_date",
     "location",
-    "patrol_count",
-    "expected_attendance",
-    "notes",
     "status",
   ]) {
     if (key in body) allowed[key] = body[key];
+  }
+
+  if (body.details) {
+    meta.details = {
+      scoutLeader: String(body.details.scoutLeader ?? meta.details.scoutLeader ?? "TBD"),
+      adultLeader: String(body.details.adultLeader ?? meta.details.adultLeader ?? "TBD"),
+      eventLabel: String(body.details.eventLabel ?? meta.details.eventLabel ?? ""),
+      permissionSlipDeadline: String(
+        body.details.permissionSlipDeadline ?? meta.details.permissionSlipDeadline ?? ""
+      ),
+      summary: String(body.details.summary ?? meta.details.summary ?? ""),
+    };
+    allowed.notes = serializeOutingMeta(meta);
   }
 
   const { data, error } = await admin
@@ -73,5 +108,11 @@ export async function PATCH(
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  return NextResponse.json({ outing: data });
+  return NextResponse.json({
+    outing: {
+      ...data,
+      details: meta.details,
+      rsvp_enabled: meta.rsvpForm.enabled,
+    },
+  });
 }

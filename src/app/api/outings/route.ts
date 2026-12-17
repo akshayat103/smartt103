@@ -84,6 +84,13 @@ export async function POST(request: Request) {
       instructions: "Please complete this RSVP form if you plan to attend.",
       fields: DEFAULT_RSVP_FIELDS,
     },
+    details: {
+      scoutLeader: String(body.details?.scoutLeader ?? "TBD"),
+      adultLeader: String(body.details?.adultLeader ?? "TBD"),
+      eventLabel: String(body.details?.eventLabel ?? ""),
+      permissionSlipDeadline: String(body.details?.permissionSlipDeadline ?? ""),
+      summary: String(body.details?.summary ?? input.description ?? ""),
+    },
   });
 
   const admin = createAdminClient();

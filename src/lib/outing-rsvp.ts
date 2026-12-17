@@ -14,10 +14,19 @@ export interface RsvpFormConfig {
   fields: RsvpField[];
 }
 
+export interface OutingDetails {
+  scoutLeader: string;
+  adultLeader: string;
+  eventLabel: string;
+  permissionSlipDeadline: string;
+  summary: string;
+}
+
 export interface OutingMeta {
   plainNotes: string;
   splUserIds: string[];
   rsvpForm: RsvpFormConfig;
+  details: OutingDetails;
 }
 
 export const DEFAULT_RSVP_FIELDS: RsvpField[] = [
@@ -75,6 +84,13 @@ export function parseOutingMeta(rawNotes?: string | null): OutingMeta {
       instructions: "Please complete this RSVP form if you plan to attend.",
       fields: DEFAULT_RSVP_FIELDS,
     },
+    details: {
+      scoutLeader: "TBD",
+      adultLeader: "TBD",
+      eventLabel: "",
+      permissionSlipDeadline: "",
+      summary: "",
+    },
   };
 
   if (!rawNotes) return defaultMeta;
@@ -103,6 +119,13 @@ export function parseOutingMeta(rawNotes?: string | null): OutingMeta {
                 : DEFAULT_RSVP_FIELDS,
           }
         : defaultMeta.rsvpForm,
+      details: {
+        scoutLeader: parsed.details?.scoutLeader ?? "TBD",
+        adultLeader: parsed.details?.adultLeader ?? "TBD",
+        eventLabel: parsed.details?.eventLabel ?? "",
+        permissionSlipDeadline: parsed.details?.permissionSlipDeadline ?? "",
+        summary: parsed.details?.summary ?? "",
+      },
     };
   } catch {
     return defaultMeta;
@@ -113,6 +136,7 @@ export function serializeOutingMeta(meta: OutingMeta): string {
   const payload = JSON.stringify({
     splUserIds: meta.splUserIds,
     rsvpForm: meta.rsvpForm,
+    details: meta.details,
   });
   return `${(meta.plainNotes || "").trim()}${META_MARKER}${payload}${META_END}`;
 }

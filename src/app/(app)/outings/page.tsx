@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Plus, Calendar, MapPin, Users } from "lucide-react";
+import { Plus, Calendar, MapPin, Pencil } from "lucide-react";
 import { Badge, EmptyState } from "@/components/ui";
 import BorrowingPage from "../borrowing/page";
 
@@ -33,6 +33,15 @@ export default function OutingsPage() {
   const [splCandidates, setSplCandidates] = useState<SplCandidate[]>([]);
   const [loading, setLoading] = useState(true);
   const [showAdd, setShowAdd] = useState(false);
+  const [editTarget, setEditTarget] = useState<OutingRow | null>(null);
+  const [editForm, setEditForm] = useState({
+    name: "",
+    outing_type: "campout",
+    start_date: "",
+    end_date: "",
+    location: "",
+    status: "planned",
+  });
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState({
     name: "",
@@ -79,6 +88,36 @@ export default function OutingsPage() {
       return;
     }
     setShowAdd(false);
+    loadOutings();
+  }
+
+  function openEdit(o: OutingRow) {
+    setEditTarget(o);
+    setEditForm({
+      name: o.name,
+      outing_type: o.outing_type,
+      start_date: o.start_date,
+      end_date: o.end_date,
+      location: o.location ?? "",
+      status: o.status,
+    });
+  }
+
+  async function handleUpdate(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editTarget) return;
+    setError(null);
+    const res = await fetch(`/api/outings/${editTarget.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(editForm),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || "Failed to update outing");
+      return;
+    }
+    setEditTarget(null);
     loadOutings();
   }
 
@@ -140,38 +179,53 @@ export default function OutingsPage() {
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {outings.map((o) => (
-            <Link
+            <div
               key={o.id}
-              href={`/outings/${o.id}`}
               className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-emerald-500"
             >
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <Badge variant="blue">{o.outing_type}</Badge>
-                  <Badge variant={o.status === "completed" ? "green" : "amber"}>
-                    {o.status}
-                  </Badge>
-                </div>
-                <h3 className="mt-3 text-lg font-semibold text-slate-900">{o.name}</h3>
-                <div className="mt-3 space-y-1.5 text-xs text-slate-600">
-                  <div className="flex items-center gap-1.5">
-                    <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                    {o.start_date} to {o.end_date}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge variant="blue">{o.outing_type}</Badge>
+                    {o.rsvp_enabled && <Badge variant="green">RSVP Open</Badge>}
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <MapPin className="h-3.5 w-3.5 text-slate-400" />
-                    {o.location || "Location TBD"}
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <Users className="h-3.5 w-3.5 text-slate-400" />
-                    {o.expected_attendance} expected • {o.patrol_count} patrol(s)
+                  <div className="flex items-center gap-2">
+                    <Badge variant={o.status === "completed" ? "green" : "amber"}>
+                      {o.status}
+                    </Badge>
+                    <button
+                      type="button"
+                      onClick={() => openEdit(o)}
+                      className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                      title="Edit Outing"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
                   </div>
                 </div>
+                <Link href={`/outings/${o.id}`} className="block group">
+                  <h3 className="mt-3 text-lg font-semibold text-slate-900 group-hover:text-emerald-700">
+                    {o.name}
+                  </h3>
+                  <div className="mt-3 space-y-1.5 text-xs text-slate-600">
+                    <div className="flex items-center gap-1.5">
+                      <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                      {o.start_date} to {o.end_date}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <MapPin className="h-3.5 w-3.5 text-slate-400" />
+                      {o.location || "Location TBD"}
+                    </div>
+                  </div>
+                </Link>
               </div>
-              <div className="mt-4 border-t border-slate-100 pt-3 text-xs font-medium text-emerald-700">
-                {o.outing_inventory?.length ?? 0} equipment checklist item(s) →
-              </div>
-            </Link>
+              <Link
+                href={`/outings/${o.id}`}
+                className="mt-4 block border-t border-slate-100 pt-3 text-xs font-medium text-emerald-700 hover:underline"
+              >
+                Open Outing &amp; RSVP ({o.outing_inventory?.length ?? 0} gear items) →
+              </Link>
+            </div>
           ))}
         </div>
       )}
@@ -236,28 +290,6 @@ export default function OutingsPage() {
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">Patrols</label>
-                <input
-                  type="number"
-                  min={0}
-                  value={form.patrol_count}
-                  onChange={(e) => setForm({ ...form, patrol_count: Number(e.target.value) })}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">Expected Attendance</label>
-                <input
-                  type="number"
-                  min={0}
-                  value={form.expected_attendance}
-                  onChange={(e) =>
-                    setForm({ ...form, expected_attendance: Number(e.target.value) })
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
             </div>
             {isAdmin && splCandidates.length > 0 && (
               <div>
@@ -313,6 +345,99 @@ export default function OutingsPage() {
                 className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white"
               >
                 Create Outing
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {editTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <form
+            onSubmit={handleUpdate}
+            className="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl space-y-4"
+          >
+            <h3 className="text-lg font-bold text-slate-900">Edit Outing</h3>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-slate-700">Outing Name *</label>
+                <input
+                  required
+                  value={editForm.name}
+                  onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700">Type</label>
+                <select
+                  value={editForm.outing_type}
+                  onChange={(e) => setEditForm({ ...editForm, outing_type: e.target.value })}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                >
+                  <option value="campout">Campout</option>
+                  <option value="hike">Hike</option>
+                  <option value="backpacking">Backpacking</option>
+                  <option value="service_project">Service Project</option>
+                  <option value="meeting">Meeting</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700">Status</label>
+                <select
+                  value={editForm.status}
+                  onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                >
+                  <option value="planned">Planned</option>
+                  <option value="active">Active</option>
+                  <option value="completed">Completed</option>
+                  <option value="cancelled">Cancelled</option>
+                </select>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-slate-700">Location</label>
+                <input
+                  value={editForm.location}
+                  onChange={(e) => setEditForm({ ...editForm, location: e.target.value })}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700">Start Date *</label>
+                <input
+                  type="date"
+                  required
+                  value={editForm.start_date}
+                  onChange={(e) => setEditForm({ ...editForm, start_date: e.target.value })}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700">End Date *</label>
+                <input
+                  type="date"
+                  required
+                  value={editForm.end_date}
+                  onChange={(e) => setEditForm({ ...editForm, end_date: e.target.value })}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setEditTarget(null)}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white"
+              >
+                Save Changes
               </button>
             </div>
           </form>
