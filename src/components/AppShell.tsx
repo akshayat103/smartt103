@@ -16,9 +16,10 @@ import {
   Menu,
   X,
   Compass,
+  Settings,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { ALL_ROLES, getHighestRoleLabel, hasAnyRole } from "@/lib/rbac";
+import { ADMIN_ROLES, ALL_ROLES, getHighestRoleLabel, hasAnyRole } from "@/lib/rbac";
 import type { RoleName, UserProfile } from "@/lib/types";
 
 interface NavItem {
@@ -50,8 +51,9 @@ const NAV_ITEMS: NavItem[] = [
   {
     label: "Administration",
     href: "/admin",
-    matchPrefixes: ["/admin", "/google-drive", "/whatsapp", "/settings"],
+    matchPrefixes: ["/admin", "/google-drive", "/whatsapp"],
     icon: ShieldCheck,
+    roles: ADMIN_ROLES,
   },
 ];
 
@@ -208,6 +210,13 @@ export function AppShell({
               title="Notifications"
             >
               <Bell className="h-4 w-4" />
+            </Link>
+            <Link
+              href="/settings"
+              className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50"
+              title="Account Settings"
+            >
+              <Settings className="h-4 w-4" />
             </Link>
             <Link
               href="/assistant"

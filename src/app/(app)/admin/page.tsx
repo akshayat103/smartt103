@@ -169,35 +169,39 @@ export default function AdminPage() {
             >
               Google Drive
             </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("whatsapp")}
+              className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+                activeTab === "whatsapp"
+                  ? "bg-emerald-700 text-white"
+                  : "text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              WhatsApp
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("settings")}
+              className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+                activeTab === "settings"
+                  ? "bg-emerald-700 text-white"
+                  : "text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              Settings
+            </button>
           </>
         )}
-        <button
-          type="button"
-          onClick={() => setActiveTab("whatsapp")}
-          className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
-            activeTab === "whatsapp"
-              ? "bg-emerald-700 text-white"
-              : "text-slate-600 hover:bg-slate-100"
-          }`}
-        >
-          WhatsApp
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab("settings")}
-          className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
-            activeTab === "settings"
-              ? "bg-emerald-700 text-white"
-              : "text-slate-600 hover:bg-slate-100"
-          }`}
-        >
-          Settings
-        </button>
       </div>
 
       {isAdmin === null ? (
         <div className="text-sm text-slate-500">Loading...</div>
-      ) : activeTab === "google-drive" && isAdmin ? (
+      ) : !isAdmin ? (
+        <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-rose-600">
+          Access denied. Administration is restricted to Super Admins and Troop Admins.
+        </div>
+      ) : activeTab === "google-drive" ? (
         <GoogleDrivePage />
       ) : activeTab === "whatsapp" ? (
         <WhatsAppPage />
