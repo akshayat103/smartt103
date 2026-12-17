@@ -99,6 +99,51 @@ export async function POST(request: Request) {
     }
 
     const admin = createAdminClient();
+
+    // Parse recent WhatsApp messages so they appear in Recent Ingested Messages
+    const parsedMsgs: Array<{
+      wa_message_id: string;
+      direction: "inbound";
+      sender_phone: string;
+      sender_name: string;
+      message_type: string;
+      body: string;
+      message_timestamp: string;
+      delivery_status: "delivered";
+    }> = [];
+
+    const recentLines = lines.slice(-100);
+    const slug = chatTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 32);
+    for (let i = 0; i < recentLines.length; i++) {
+      const line = recentLines[i];
+      // Matches "[12/15/26, 9:41:00 AM] Sender: body" or "12/15/26, 9:41 AM - Sender: body"
+      const m =
+        line.match(/^\[?(\d{1,2}\/\d{1,2}\/\d{2,4},?\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s?[AP]M)?)\]?(?:\s+-\s+|\s+)([^:]{1,80}):\s+(.+)$/i);
+      if (m) {
+        const [, rawDate, sender, msgBody] = m;
+        const parsedDate = new Date(rawDate.replace(",", ""));
+        const ts = Number.isNaN(parsedDate.getTime())
+          ? new Date().toISOString()
+          : parsedDate.toISOString();
+        parsedMsgs.push({
+          wa_message_id: `import:${slug}:${lines.length - recentLines.length + i}`,
+          direction: "inbound",
+          sender_phone: chatTitle.slice(0, 40),
+          sender_name: sender.trim(),
+          message_type: "text",
+          body: msgBody.trim().slice(0, 4000),
+          message_timestamp: ts,
+          delivery_status: "delivered",
+        });
+      }
+    }
+
+    if (parsedMsgs.length > 0) {
+      await admin
+        .from("whatsapp_messages")
+        .upsert(parsedMsgs, { onConflict: "wa_message_id" });
+    }
+
     const { data: summaryRow } = await admin
       .from("whatsapp_summaries")
       .insert({

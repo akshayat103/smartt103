@@ -119,7 +119,13 @@ export async function indexKnowledgeDocument(params: {
     .maybeSingle();
 
   if (existing && existing.content_hash === contentHash) {
-    return { skipped: true, chunkCount: 0 };
+    const { count } = await admin
+      .from("knowledge_chunks")
+      .select("id", { count: "exact", head: true })
+      .eq("document_id", existing.id);
+    if ((count ?? 0) > 0) {
+      return { skipped: true, chunkCount: count ?? 0 };
+    }
   }
 
   const { data: doc, error: docError } = await admin
