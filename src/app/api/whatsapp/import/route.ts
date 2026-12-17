@@ -144,17 +144,25 @@ export async function POST(request: Request) {
         .upsert(parsedMsgs, { onConflict: "wa_message_id" });
     }
 
-    const { data: summaryRow } = await admin
+    const nowIso = new Date().toISOString();
+    const { data: summaryRow, error: sumErr } = await admin
       .from("whatsapp_summaries")
       .insert({
-        summary_type: `import:${chatTitle}`,
-        trigger_type: "manual",
+        summary_type: "daily",
+        trigger_type: "on_demand",
+        period_start: parsedMsgs[0]?.message_timestamp ?? nowIso,
+        period_end: parsedMsgs[parsedMsgs.length - 1]?.message_timestamp ?? nowIso,
         message_count: lines.length,
-        summary_text: summaryText,
-        delivery_status: "delivered",
+        summary_text: `[${chatTitle}]\n\n${summaryText}`,
+        delivery_status: "generated",
+        created_by: auth.ctx.user.id,
       })
       .select("*")
       .single();
+
+    if (sumErr) {
+      throw new Error(`Failed to save summary: ${sumErr.message}`);
+    }
 
     await recordAuditLog({
       actorId: auth.ctx.user.id,
