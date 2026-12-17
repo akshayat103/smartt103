@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { HardDrive, RefreshCw, Folder, FileText, Trash2, Plus } from "lucide-react";
+import { HardDrive, RefreshCw, Folder, FileText, Trash2, Plus, Upload } from "lucide-react";
 import { Badge } from "@/components/ui";
 
 interface DriveConnection {
@@ -51,15 +51,26 @@ export default function GoogleDrivePage() {
   const [syncing, setSyncing] = useState(false);
   const [urlInput, setUrlInput] = useState("");
   const [urlTitle, setUrlTitle] = useState("");
+  const [docFile, setDocFile] = useState<File | null>(null);
+  const [docTitle, setDocTitle] = useState("");
+  const [uploadingDoc, setUploadingDoc] = useState(false);
+  const [manualDocs, setManualDocs] = useState<
+    Array<{ id: string; title: string; last_indexed_at: string }>
+  >([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function load() {
-    const res = await fetch("/api/google-drive/sources");
+    const [res, docsRes] = await Promise.all([
+      fetch("/api/google-drive/sources"),
+      fetch("/api/assistant/upload"),
+    ]);
     const data = await res.json();
+    const docsData = await docsRes.json();
     setConnections(data.connections ?? []);
     setSources(data.sources ?? []);
     setJobs(data.jobs ?? []);
+    setManualDocs(docsData.documents ?? []);
     if (data.connections?.[0]?.id && !activeConnId) {
       setActiveConnId(data.connections[0].id);
     }
@@ -204,6 +215,40 @@ export default function GoogleDrivePage() {
     setUrlInput("");
     setUrlTitle("");
     setNotice(`Added "${name}". Click Sync Now to index it.`);
+    load();
+  }
+
+  async function handleUploadDoc(e: React.FormEvent) {
+    e.preventDefault();
+    if (!docFile) return;
+    setUploadingDoc(true);
+    setError(null);
+    setNotice(null);
+
+    const fd = new FormData();
+    fd.append("file", docFile);
+    if (docTitle.trim()) fd.append("title", docTitle.trim());
+
+    try {
+      const res = await fetch("/api/assistant/upload", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Document upload failed");
+        return;
+      }
+      setDocFile(null);
+      setDocTitle("");
+      setNotice(`Uploaded & indexed "${data.title}" (${data.chunkCount} AI chunks).`);
+      load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Upload failed");
+    } finally {
+      setUploadingDoc(false);
+    }
+  }
+
+  async function removeManualDoc(id: string) {
+    await fetch(`/api/assistant/upload?id=${id}`, { method: "DELETE" });
     load();
   }
 
@@ -385,6 +430,71 @@ export default function GoogleDrivePage() {
           </div>
         </form>
       )}
+
+      {/* Upload Word / Text Document (.docx, .txt, .md, .csv) */}
+      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+        <form onSubmit={handleUploadDoc} className="space-y-3">
+          <h3 className="font-semibold text-slate-900 flex items-center gap-2">
+            <Upload className="h-4 w-4 text-emerald-700" />
+            Upload Word / Text Document (.docx, .txt, .md, .csv)
+          </h3>
+          <p className="text-xs text-slate-500">
+            Upload troop handbooks, packing lists, or campout guides directly so TroopHub Assistant can answer questions from them.
+          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <input
+              type="file"
+              accept=".docx,.txt,.md,.csv"
+              required
+              onChange={(e) => setDocFile(e.target.files?.[0] ?? null)}
+              className="text-xs text-slate-700"
+            />
+            <input
+              type="text"
+              placeholder="Document Title (optional)"
+              value={docTitle}
+              onChange={(e) => setDocTitle(e.target.value)}
+              className="flex-1 min-w-[200px] rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+            <button
+              type="submit"
+              disabled={uploadingDoc || !docFile}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+            >
+              <Upload className="h-4 w-4" />
+              {uploadingDoc ? "Uploading & Indexing..." : "Upload & Index"}
+            </button>
+          </div>
+        </form>
+
+        {manualDocs.length > 0 && (
+          <div className="border-t border-slate-100 pt-3">
+            <h4 className="text-xs font-semibold uppercase text-slate-500 mb-2">
+              Uploaded Documents ({manualDocs.length})
+            </h4>
+            <div className="divide-y divide-slate-100 text-sm">
+              {manualDocs.map((d) => (
+                <div key={d.id} className="flex items-center justify-between py-2">
+                  <div>
+                    <p className="font-medium text-slate-900">{d.title}</p>
+                    <p className="text-xs text-slate-500">
+                      Indexed {new Date(d.last_indexed_at).toLocaleString()}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => removeManualDoc(d.id)}
+                    className="text-slate-400 hover:text-rose-600"
+                    title="Delete document"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
 
       {/* Configured Sources & Sync History */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">

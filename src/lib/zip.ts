@@ -8,10 +8,12 @@ export interface ExtractedZipFile {
 /**
  * Lightweight, zero-dependency ZIP extractor using Node's built-in zlib.
  * Reads the Central Directory (PK\x01\x02) so compressed/data-descriptor entries
- * (like iOS/macOS WhatsApp exports) are extracted reliably.
+ * (like iOS/macOS WhatsApp exports and .docx files) are extracted reliably.
  */
-export function extractZipTextFiles(zipBuffer: Buffer): ExtractedZipFile[] {
-  // Locate End of Central Directory (PK\x05\x06)
+export function extractZipEntries(
+  zipBuffer: Buffer,
+  shouldInclude: (fileName: string) => boolean
+): ExtractedZipFile[] {
   let eocdOffset = -1;
   for (let i = zipBuffer.length - 22; i >= Math.max(0, zipBuffer.length - 65557); i--) {
     if (
@@ -26,7 +28,7 @@ export function extractZipTextFiles(zipBuffer: Buffer): ExtractedZipFile[] {
   }
 
   if (eocdOffset === -1) {
-    throw new Error("Invalid ZIP file (missing End of Central Directory)");
+    throw new Error("Invalid ZIP/DOCX file (missing End of Central Directory)");
   }
 
   const totalEntries = zipBuffer.readUInt16LE(eocdOffset + 10);
@@ -36,7 +38,6 @@ export function extractZipTextFiles(zipBuffer: Buffer): ExtractedZipFile[] {
   let ptr = cdOffset;
 
   for (let i = 0; i < totalEntries && ptr + 46 <= zipBuffer.length; i++) {
-    // Central directory header signature: PK\x01\x02
     if (
       zipBuffer[ptr] !== 0x50 ||
       zipBuffer[ptr + 1] !== 0x4b ||
@@ -59,7 +60,7 @@ export function extractZipTextFiles(zipBuffer: Buffer): ExtractedZipFile[] {
 
     ptr += 46 + fileNameLen + extraLen + commentLen;
 
-    if (!fileName.toLowerCase().endsWith(".txt") || fileName.startsWith("__MACOSX/")) {
+    if (!shouldInclude(fileName)) {
       continue;
     }
 
@@ -82,4 +83,48 @@ export function extractZipTextFiles(zipBuffer: Buffer): ExtractedZipFile[] {
   }
 
   return results;
+}
+
+export function extractZipTextFiles(zipBuffer: Buffer): ExtractedZipFile[] {
+  return extractZipEntries(
+    zipBuffer,
+    (name) => name.toLowerCase().endsWith(".txt") && !name.startsWith("__MACOSX/")
+  );
+}
+
+/**
+ * Extracts readable plain text from a .docx Word document.
+ */
+export function extractDocxText(docxBuffer: Buffer): string {
+  const entries = extractZipEntries(
+    docxBuffer,
+    (name) =>
+      name === "word/document.xml" ||
+      name.startsWith("word/header") ||
+      name.startsWith("word/footer")
+  );
+  if (entries.length === 0) {
+    throw new Error("Invalid .docx file (word/document.xml not found)");
+  }
+
+  const decodeEntities = (s: string) =>
+    s
+      .replace(/&amp;/g, "&")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'");
+
+  const parts = entries.map((entry) => {
+    const xml = entry.content.toString("utf8");
+    const withBreaks = xml
+      .replace(/<\/w:p>/g, "\n")
+      .replace(/<\/w:tr>/g, "\n")
+      .replace(/<w:tab\/>/g, "\t")
+      .replace(/<w:br[^>]*\/>/g, "\n");
+    const stripped = withBreaks.replace(/<[^>]+>/g, "");
+    return decodeEntities(stripped);
+  });
+
+  return parts.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
