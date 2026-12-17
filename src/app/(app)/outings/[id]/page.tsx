@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { Printer, Plus, CheckCircle2, ArrowDownToLine, Pencil, ClipboardCheck } from "lucide-react";
 import { Badge } from "@/components/ui";
 import { OutingRsvpPanel } from "@/components/OutingRsvpPanel";
+import { OutingPatrolsPanel } from "@/components/OutingPatrolsPanel";
 import type { OutingDetails } from "@/lib/outing-rsvp";
 import type { InventoryItem } from "@/lib/types";
 
@@ -45,7 +46,9 @@ export default function OutingDetailPage() {
   const params = useParams<{ id: string }>();
   const outingId = params.id;
 
-  const [activeTab, setActiveTab] = useState<"equipment" | "rsvp" | "manage-rsvp">("equipment");
+  const [activeTab, setActiveTab] = useState<
+    "equipment" | "rsvp" | "manage-rsvp" | "patrols"
+  >("equipment");
   const [canManageRsvp, setCanManageRsvp] = useState(false);
   const [outing, setOuting] = useState<OutingDetail | null>(null);
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
@@ -390,6 +393,17 @@ export default function OutingDetailPage() {
         >
           RSVP Form
         </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("patrols")}
+          className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+            activeTab === "patrols"
+              ? "bg-emerald-700 text-white"
+              : "text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          Patrol Assignment
+        </button>
         {canManageRsvp && (
           <button
             type="button"
@@ -407,6 +421,8 @@ export default function OutingDetailPage() {
 
       {activeTab === "rsvp" ? (
         <OutingRsvpPanel outingId={outingId} mode="member" />
+      ) : activeTab === "patrols" ? (
+        <OutingPatrolsPanel outingId={outingId} />
       ) : activeTab === "manage-rsvp" && canManageRsvp ? (
         <OutingRsvpPanel outingId={outingId} mode="manage" />
       ) : (

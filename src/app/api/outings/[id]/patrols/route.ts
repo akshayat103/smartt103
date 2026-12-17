@@ -1,0 +1,139 @@
+import { NextResponse } from "next/server";
+import { requireApiAuth } from "@/lib/auth";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { ADMIN_ROLES, hasAnyRole } from "@/lib/rbac";
+import {
+  parseOutingMeta,
+  serializeOutingMeta,
+  type PatrolGroup,
+} from "@/lib/outing-rsvp";
+import { recordAuditLog } from "@/lib/audit";
+
+export async function GET(
+  _req: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const auth = await requireApiAuth({ permission: "outings.view" });
+  if (auth.error) return auth.error;
+
+  const { id: outingId } = await context.params;
+  const admin = createAdminClient();
+
+  const { data: outing, error } = await admin
+    .from("outings")
+    .select("id, notes")
+    .eq("id", outingId)
+    .single();
+
+  if (error || !outing) {
+    return NextResponse.json({ error: "Outing not found" }, { status: 404 });
+  }
+
+  const meta = parseOutingMeta(outing.notes);
+  const isAdmin = hasAnyRole(auth.ctx.roles, ADMIN_ROLES);
+  const isSpl = meta.splUserIds.includes(auth.ctx.user.id);
+  const canEditPatrols = isAdmin || isSpl;
+
+  const { data: participants } = await admin
+    .from("outing_participants")
+    .select("id, participant_name, participant_type, patrol_name, role, rsvp_status")
+    .eq("outing_id", outingId)
+    .eq("rsvp_status", "confirmed")
+    .order("participant_name", { ascending: true });
+
+  const scouts = (participants ?? [])
+    .filter((p) => p.participant_type === "scout")
+    .map((p) => {
+      let leadershipInterest = "";
+      if (p.role && p.role.startsWith("{")) {
+        try {
+          const parsed = JSON.parse(p.role) as { answers?: Record<string, string> };
+          leadershipInterest = parsed.answers?.leadership_role ?? "";
+        } catch {
+          // ignore
+        }
+      }
+      return {
+        id: p.id,
+        name: p.participant_name,
+        patrol_name: p.patrol_name,
+        leadership_interest: leadershipInterest,
+      };
+    });
+
+  return NextResponse.json({
+    scouts,
+    patrols: meta.patrols ?? [],
+    canEditPatrols,
+  });
+}
+
+export async function PATCH(
+  request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const auth = await requireApiAuth();
+  if (auth.error) return auth.error;
+
+  const { id: outingId } = await context.params;
+  const admin = createAdminClient();
+
+  const { data: outing } = await admin
+    .from("outings")
+    .select("id, notes")
+    .eq("id", outingId)
+    .single();
+
+  if (!outing) {
+    return NextResponse.json({ error: "Outing not found" }, { status: 404 });
+  }
+
+  const meta = parseOutingMeta(outing.notes);
+  const isAdmin = hasAnyRole(auth.ctx.roles, ADMIN_ROLES);
+  const isSpl = meta.splUserIds.includes(auth.ctx.user.id);
+  if (!isAdmin && !isSpl) {
+    return NextResponse.json(
+      { error: "Forbidden: only SPL, Scoutmaster, or Admins can edit patrol assignments" },
+      { status: 403 }
+    );
+  }
+
+  const body = await request.json();
+  const patrols: PatrolGroup[] = Array.isArray(body.patrols) ? body.patrols : [];
+  meta.patrols = patrols;
+
+  const { error: upErr } = await admin
+    .from("outings")
+    .update({ notes: serializeOutingMeta(meta) })
+    .eq("id", outingId);
+
+  if (upErr) {
+    return NextResponse.json({ error: upErr.message }, { status: 500 });
+  }
+
+  // Sync patrol_name on outing_participants
+  await admin
+    .from("outing_participants")
+    .update({ patrol_name: null })
+    .eq("outing_id", outingId)
+    .eq("participant_type", "scout");
+
+  for (const p of patrols) {
+    if (p.memberIds.length > 0) {
+      await admin
+        .from("outing_participants")
+        .update({ patrol_name: p.name })
+        .in("id", p.memberIds);
+    }
+  }
+
+  await recordAuditLog({
+    actorId: auth.ctx.user.id,
+    action: "outing.patrols.update",
+    entityType: "outing",
+    entityId: outingId,
+    newValues: { patrolCount: patrols.length },
+  });
+
+  return NextResponse.json({ patrols });
+}

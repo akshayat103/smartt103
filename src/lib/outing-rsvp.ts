@@ -32,12 +32,21 @@ export interface OutingDetails {
   summary: string;
 }
 
+export interface PatrolGroup {
+  id: string;
+  name: string;
+  patrolLeaderId: string | null;
+  assistantPatrolLeaderId: string | null;
+  memberIds: string[];
+}
+
 export interface OutingMeta {
   plainNotes: string;
   splUserIds: string[];
   rsvpForm: RsvpFormConfig;
   details: OutingDetails;
   archived?: boolean;
+  patrols?: PatrolGroup[];
 }
 
 export const DEFAULT_RSVP_FIELDS: RsvpField[] = [
@@ -393,6 +402,7 @@ export function parseOutingMeta(rawNotes?: string | null): OutingMeta {
         summary: parsed.details?.summary ?? "",
       },
       archived: Boolean(parsed.archived),
+      patrols: Array.isArray(parsed.patrols) ? parsed.patrols : [],
     };
   } catch {
     return defaultMeta;
@@ -405,6 +415,7 @@ export function serializeOutingMeta(meta: OutingMeta): string {
     rsvpForm: meta.rsvpForm,
     details: meta.details,
     archived: Boolean(meta.archived),
+    patrols: meta.patrols ?? [],
   });
   return `${(meta.plainNotes || "").trim()}${META_MARKER}${payload}${META_END}`;
 }
