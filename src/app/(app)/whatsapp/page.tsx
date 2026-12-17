@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { MessageCircle, Sparkles, Info, Save } from "lucide-react";
+import { MessageCircle, Sparkles, Info, Save, Upload, Download } from "lucide-react";
 import { Badge } from "@/components/ui";
 
 interface SummaryRow {
@@ -29,6 +29,10 @@ export default function WhatsAppPage() {
   const [messages, setMessages] = useState<WaMessage[]>([]);
   const [generating, setGenerating] = useState(false);
   const [savingConfig, setSavingConfig] = useState(false);
+  const [exportFile, setExportFile] = useState<File | null>(null);
+  const [exportChatName, setExportChatName] = useState("");
+  const [importing, setImporting] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [config, setConfig] = useState({
     display_phone_number: "",
@@ -94,6 +98,45 @@ export default function WhatsAppPage() {
     load();
   }
 
+  async function handleImportExport(e: React.FormEvent) {
+    e.preventDefault();
+    if (!exportFile) return;
+    setImporting(true);
+    setError(null);
+    setNotice(null);
+
+    const fd = new FormData();
+    fd.append("file", exportFile);
+    if (exportChatName.trim()) {
+      fd.append("chatName", exportChatName.trim());
+    }
+
+    const res = await fetch("/api/whatsapp/import", { method: "POST", body: fd });
+    const data = await res.json();
+    setImporting(false);
+    if (!res.ok) {
+      setError(data.error || "Import failed");
+      return;
+    }
+
+    setExportFile(null);
+    setExportChatName("");
+    setNotice(
+      `Imported "${data.chatTitle}" (${data.lineCount} lines, ${data.chunkCount} AI chunks indexed).`
+    );
+    load();
+  }
+
+  function downloadSummary(s: SummaryRow) {
+    const blob = new Blob([s.summary_text], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${s.summary_type.replace(/[^a-z0-9_-]+/gi, "-")}-${s.created_at.slice(0, 10)}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -137,6 +180,45 @@ export default function WhatsAppPage() {
       </div>
 
       {error && <div className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
+      {notice && <div className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
+
+      {/* One-Click WhatsApp Export (.zip / .txt) Upload */}
+      <form
+        onSubmit={handleImportExport}
+        className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-3"
+      >
+        <h3 className="font-semibold text-slate-900 flex items-center gap-2">
+          <Upload className="h-4 w-4 text-emerald-700" />
+          One-Click Upload WhatsApp Group Export (.zip or .txt)
+        </h3>
+        <p className="text-xs text-slate-500">
+          In WhatsApp: open your group &rarr; <strong>Group Info &rarr; Export Chat &rarr; Without Media</strong>, then upload the <code>.zip</code> or <code>_chat.txt</code> file here to summarize and index it for TroopHub Assistant.
+        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <input
+            type="file"
+            accept=".zip,.txt,application/zip,text/plain"
+            required
+            onChange={(e) => setExportFile(e.target.files?.[0] ?? null)}
+            className="text-xs text-slate-700"
+          />
+          <input
+            type="text"
+            placeholder="Group Name (optional, e.g. Troop 103 Parents)"
+            value={exportChatName}
+            onChange={(e) => setExportChatName(e.target.value)}
+            className="flex-1 min-w-[220px] rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          />
+          <button
+            type="submit"
+            disabled={importing || !exportFile}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+          >
+            <Upload className="h-4 w-4" />
+            {importing ? "Importing & Indexing..." : "Upload & Summarize"}
+          </button>
+        </div>
+      </form>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* Schedule Config */}
@@ -224,9 +306,19 @@ export default function WhatsAppPage() {
                       {s.message_count} messages • {new Date(s.created_at).toLocaleString()}
                     </span>
                   </div>
-                  <Badge variant={s.delivery_status === "failed" ? "red" : "green"}>
-                    {s.delivery_status}
-                  </Badge>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => downloadSummary(s)}
+                      className="inline-flex items-center gap-1 rounded border border-slate-200 px-2 py-0.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                      title="Download summary"
+                    >
+                      <Download className="h-3 w-3" /> Download
+                    </button>
+                    <Badge variant={s.delivery_status === "failed" ? "red" : "green"}>
+                      {s.delivery_status}
+                    </Badge>
+                  </div>
                 </div>
                 <p className="text-sm text-slate-800 whitespace-pre-wrap">{s.summary_text}</p>
               </div>
