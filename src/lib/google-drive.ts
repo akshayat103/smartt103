@@ -92,7 +92,10 @@ export async function listDriveItems(
   }>
 > {
   const { drive } = await getDriveClientForConnection(connectionId);
-  const query = `'${parentFolderId.replace(/'/g, "\\'")}' in parents and trashed = false`;
+  const query =
+    parentFolderId === "shared"
+      ? "sharedWithMe = true and trashed = false"
+      : `'${parentFolderId.replace(/'/g, "\\'")}' in parents and trashed = false`;
 
   const res = await withRetry(() =>
     drive.files.list({
@@ -100,6 +103,8 @@ export async function listDriveItems(
       pageSize: 100,
       fields: "files(id, name, mimeType, webViewLink, modifiedTime)",
       orderBy: "folder,name",
+      supportsAllDrives: true,
+      includeItemsFromAllDrives: true,
     })
   );
 

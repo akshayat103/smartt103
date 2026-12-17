@@ -190,7 +190,17 @@ export default function GoogleDrivePage() {
                     }}
                     className="rounded-lg border border-slate-300 px-3 py-1 text-xs font-medium hover:bg-slate-50"
                   >
-                    Browse Drive
+                    Browse My Drive
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveConnId(c.id);
+                      browseFolder("shared");
+                    }}
+                    className="rounded-lg border border-slate-300 px-3 py-1 text-xs font-medium hover:bg-slate-50"
+                  >
+                    Shared with Me
                   </button>
                 </div>
               </div>
