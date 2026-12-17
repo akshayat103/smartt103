@@ -346,7 +346,7 @@ export function OutingRsvpPanel({
     return (
       <form
         onSubmit={handleSubmitRsvp}
-        className="max-w-2xl rounded-xl border border-slate-200 bg-white p-6 shadow-xs space-y-5"
+        className="mx-auto w-full max-w-3xl rounded-xl border border-slate-200 bg-white p-6 shadow-xs space-y-5"
       >
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>

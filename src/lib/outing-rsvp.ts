@@ -378,7 +378,9 @@ export function parseOutingMeta(rawNotes?: string | null): OutingMeta {
             instructions: parsed.rsvpForm.instructions || "",
             fields:
               Array.isArray(parsed.rsvpForm.fields) &&
-              parsed.rsvpForm.fields.length > 0
+              parsed.rsvpForm.fields.length > 0 &&
+              (parsed.rsvpForm.fields.length > 4 ||
+                parsed.rsvpForm.fields.some((f) => f.type === "section"))
                 ? parsed.rsvpForm.fields
                 : DEFAULT_RSVP_FIELDS,
           }
