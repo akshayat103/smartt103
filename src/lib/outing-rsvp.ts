@@ -37,6 +37,7 @@ export interface OutingMeta {
   splUserIds: string[];
   rsvpForm: RsvpFormConfig;
   details: OutingDetails;
+  archived?: boolean;
 }
 
 export const DEFAULT_RSVP_FIELDS: RsvpField[] = [
@@ -268,6 +269,7 @@ export function parseOutingMeta(rawNotes?: string | null): OutingMeta {
         permissionSlipDeadline: parsed.details?.permissionSlipDeadline ?? "",
         summary: parsed.details?.summary ?? "",
       },
+      archived: Boolean(parsed.archived),
     };
   } catch {
     return defaultMeta;
@@ -279,6 +281,7 @@ export function serializeOutingMeta(meta: OutingMeta): string {
     splUserIds: meta.splUserIds,
     rsvpForm: meta.rsvpForm,
     details: meta.details,
+    archived: Boolean(meta.archived),
   });
   return `${(meta.plainNotes || "").trim()}${META_MARKER}${payload}${META_END}`;
 }

@@ -38,6 +38,7 @@ export async function GET() {
       ...o,
       rsvp_enabled: meta.rsvpForm.enabled,
       spl_user_ids: meta.splUserIds,
+      archived: Boolean(meta.archived),
     };
   });
 
