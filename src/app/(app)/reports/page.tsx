@@ -22,12 +22,32 @@ interface ReportData {
 
 export default function ReportsPage() {
   const [data, setData] = useState<ReportData | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     fetch("/api/reports")
-      .then((r) => r.json())
-      .then(setData);
+      .then(async (r) => {
+        const json = await r.json();
+        if (!r.ok) {
+          setError(
+            r.status === 403
+              ? "Access denied. Reports are restricted to Super Admins, Troop Admins, and Scoutmasters."
+              : json.error || "Failed to load reports"
+          );
+          return;
+        }
+        setData(json);
+      })
+      .catch(() => setError("Failed to load reports"));
   }, []);
+
+  if (error) {
+    return (
+      <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-rose-600">
+        {error}
+      </div>
+    );
+  }
 
   if (!data || !data.inventorySummary) {
     return <div className="text-sm text-slate-500">Loading reports...</div>;

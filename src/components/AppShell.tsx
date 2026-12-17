@@ -46,7 +46,12 @@ const NAV_ITEMS: NavItem[] = [
   },
   { label: "Purchases & Donations", href: "/purchases", icon: Receipt },
   { label: "TroopHub Assistant", href: "/assistant", icon: Bot },
-  { label: "Reports", href: "/reports", icon: BarChart3 },
+  {
+    label: "Reports",
+    href: "/reports",
+    icon: BarChart3,
+    roles: ["super_admin", "troop_admin", "scoutmaster"],
+  },
   { label: "Notifications", href: "/notifications", icon: Bell },
   {
     label: "Administration",

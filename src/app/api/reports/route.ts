@@ -3,7 +3,9 @@ import { requireApiAuth } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export async function GET(request: Request) {
-  const auth = await requireApiAuth({ permission: "reports.view" });
+  const auth = await requireApiAuth({
+    roles: ["super_admin", "troop_admin", "scoutmaster"],
+  });
   if (auth.error) return auth.error;
 
   const { searchParams } = new URL(request.url);
