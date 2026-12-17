@@ -86,6 +86,10 @@ export async function PATCH(
   }
 
   let metaChanged = false;
+  if (typeof body.archived === "boolean") {
+    meta.archived = body.archived;
+    metaChanged = true;
+  }
   if (Array.isArray(body.spl_user_ids) && hasAnyRole(auth.ctx.roles, ADMIN_ROLES)) {
     meta.splUserIds = body.spl_user_ids.map(String);
     metaChanged = true;
@@ -124,6 +128,7 @@ export async function PATCH(
       ...data,
       details: meta.details,
       rsvp_enabled: meta.rsvpForm.enabled,
+      archived: Boolean(meta.archived),
     },
   });
 }

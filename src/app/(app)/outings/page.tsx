@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Plus, Calendar, MapPin, Pencil } from "lucide-react";
+import { Plus, Calendar, MapPin, Pencil, Archive, ArchiveRestore, ChevronDown, ChevronRight } from "lucide-react";
 import { Badge, EmptyState } from "@/components/ui";
 import BorrowingPage from "../borrowing/page";
 
@@ -18,6 +18,7 @@ interface OutingRow {
   status: string;
   rsvp_enabled?: boolean;
   spl_user_ids?: string[];
+  archived?: boolean;
   outing_inventory?: Array<{ id: string }>;
 }
 
@@ -34,6 +35,7 @@ export default function OutingsPage() {
   const [splCandidates, setSplCandidates] = useState<SplCandidate[]>([]);
   const [loading, setLoading] = useState(true);
   const [showAdd, setShowAdd] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
   const [editTarget, setEditTarget] = useState<OutingRow | null>(null);
   const [editForm, setEditForm] = useState({
     name: "",
@@ -124,6 +126,24 @@ export default function OutingsPage() {
     loadOutings();
   }
 
+  async function toggleArchive(o: OutingRow) {
+    setError(null);
+    const res = await fetch(`/api/outings/${o.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ archived: !o.archived }),
+    });
+    if (!res.ok) {
+      const data = await res.json();
+      setError(data.error || "Failed to update archive status");
+      return;
+    }
+    loadOutings();
+  }
+
+  const activeOutings = outings.filter((o) => !o.archived);
+  const archivedOutings = outings.filter((o) => o.archived);
+
   return (
     <div className="space-y-6">
       <div className="flex gap-2 border-b border-slate-200 pb-3">
@@ -174,62 +194,144 @@ export default function OutingsPage() {
 
       {loading ? (
         <div className="text-sm text-slate-500">Loading outings...</div>
-      ) : outings.length === 0 ? (
+      ) : activeOutings.length === 0 && archivedOutings.length === 0 ? (
         <EmptyState
           title="No outings planned yet"
           description="Create your first campout, hike, or backpacking trip."
         />
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {outings.map((o) => (
-            <div
-              key={o.id}
-              className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-emerald-500"
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Badge variant="blue">{o.outing_type}</Badge>
-                    {o.rsvp_enabled && <Badge variant="green">RSVP Open</Badge>}
+        <div className="space-y-6">
+          {activeOutings.length === 0 ? (
+            <EmptyState
+              title="No active outings"
+              description="Create a new outing or unarchive a past outing below."
+            />
+          ) : (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {activeOutings.map((o) => (
+                <div
+                  key={o.id}
+                  className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-emerald-500"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge variant="blue">{o.outing_type}</Badge>
+                        {o.rsvp_enabled && <Badge variant="green">RSVP Open</Badge>}
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Badge variant={o.status === "completed" ? "green" : "amber"}>
+                          {o.status}
+                        </Badge>
+                        <button
+                          type="button"
+                          onClick={() => openEdit(o)}
+                          className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                          title="Edit Outing"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => toggleArchive(o)}
+                          className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-amber-700"
+                          title="Archive Outing"
+                        >
+                          <Archive className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                    <Link href={`/outings/${o.id}`} className="block group">
+                      <h3 className="mt-3 text-lg font-semibold text-slate-900 group-hover:text-emerald-700">
+                        {o.name}
+                      </h3>
+                      <div className="mt-3 space-y-1.5 text-xs text-slate-600">
+                        <div className="flex items-center gap-1.5">
+                          <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                          {o.start_date} to {o.end_date}
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <MapPin className="h-3.5 w-3.5 text-slate-400" />
+                          {o.location || "Location TBD"}
+                        </div>
+                      </div>
+                    </Link>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Badge variant={o.status === "completed" ? "green" : "amber"}>
-                      {o.status}
-                    </Badge>
-                    <button
-                      type="button"
-                      onClick={() => openEdit(o)}
-                      className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                      title="Edit Outing"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
+                  <Link
+                    href={`/outings/${o.id}`}
+                    className="mt-4 block border-t border-slate-100 pt-3 text-xs font-medium text-emerald-700 hover:underline"
+                  >
+                    Open Outing &amp; RSVP ({o.outing_inventory?.length ?? 0} gear items) →
+                  </Link>
                 </div>
-                <Link href={`/outings/${o.id}`} className="block group">
-                  <h3 className="mt-3 text-lg font-semibold text-slate-900 group-hover:text-emerald-700">
-                    {o.name}
-                  </h3>
-                  <div className="mt-3 space-y-1.5 text-xs text-slate-600">
-                    <div className="flex items-center gap-1.5">
-                      <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                      {o.start_date} to {o.end_date}
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <MapPin className="h-3.5 w-3.5 text-slate-400" />
-                      {o.location || "Location TBD"}
-                    </div>
-                  </div>
-                </Link>
-              </div>
-              <Link
-                href={`/outings/${o.id}`}
-                className="mt-4 block border-t border-slate-100 pt-3 text-xs font-medium text-emerald-700 hover:underline"
-              >
-                Open Outing &amp; RSVP ({o.outing_inventory?.length ?? 0} gear items) →
-              </Link>
+              ))}
             </div>
-          ))}
+          )}
+
+          {archivedOutings.length > 0 && (
+            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+              <button
+                type="button"
+                onClick={() => setShowArchived((v) => !v)}
+                className="flex w-full items-center justify-between text-left text-sm font-semibold text-slate-700 hover:text-slate-900"
+              >
+                <span className="flex items-center gap-2">
+                  {showArchived ? (
+                    <ChevronDown className="h-4 w-4 text-slate-500" />
+                  ) : (
+                    <ChevronRight className="h-4 w-4 text-slate-500" />
+                  )}
+                  <Archive className="h-4 w-4 text-slate-500" />
+                  Archived Outings ({archivedOutings.length})
+                </span>
+                <span className="text-xs font-normal text-slate-500">
+                  {showArchived ? "Hide" : "Show"}
+                </span>
+              </button>
+
+              {showArchived && (
+                <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+                  {archivedOutings.map((o) => (
+                    <div
+                      key={o.id}
+                      className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/70 p-4"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <Badge variant="slate">{o.outing_type}</Badge>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => toggleArchive(o)}
+                              className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50"
+                              title="Restore from Archive"
+                            >
+                              <ArchiveRestore className="h-3.5 w-3.5" /> Restore
+                            </button>
+                          </div>
+                        </div>
+                        <Link href={`/outings/${o.id}`} className="block group">
+                          <h3 className="mt-2.5 font-semibold text-slate-800 group-hover:text-emerald-700">
+                            {o.name}
+                          </h3>
+                          <div className="mt-2 space-y-1 text-xs text-slate-500">
+                            <div className="flex items-center gap-1.5">
+                              <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                              {o.start_date} to {o.end_date}
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <MapPin className="h-3.5 w-3.5 text-slate-400" />
+                              {o.location || "Location TBD"}
+                            </div>
+                          </div>
+                        </Link>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 
