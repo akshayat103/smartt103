@@ -126,23 +126,56 @@ export async function listDriveItems(
   });
 }
 
+async function fetchPublicGoogleExport(
+  fileId: string,
+  mimeType: string
+): Promise<string | null> {
+  let exportUrl: string | null = null;
+  if (mimeType === "application/vnd.google-apps.document") {
+    exportUrl = `https://docs.google.com/document/d/${encodeURIComponent(fileId)}/export?format=txt`;
+  } else if (mimeType === "application/vnd.google-apps.spreadsheet") {
+    exportUrl = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(fileId)}/export?format=csv`;
+  }
+  if (!exportUrl) return null;
+
+  const res = await fetch(exportUrl, { redirect: "follow" });
+  if (!res.ok) return null;
+  const text = await res.text();
+  if (text.trim().startsWith("<!DOCTYPE html") || text.trim().startsWith("<html")) {
+    return null;
+  }
+  return text;
+}
+
 async function extractDriveFileText(
   drive: drive_v3.Drive,
   fileId: string,
   mimeType: string
 ): Promise<string> {
   if (mimeType === "application/vnd.google-apps.document") {
-    const res = await withRetry(() =>
-      drive.files.export({ fileId, mimeType: "text/plain" }, { responseType: "text" })
-    );
-    return String(res.data ?? "");
+    try {
+      const res = await withRetry(() =>
+        drive.files.export({ fileId, mimeType: "text/plain" }, { responseType: "text" })
+      );
+      return String(res.data ?? "");
+    } catch (err) {
+      const fallback = await fetchPublicGoogleExport(fileId, mimeType);
+      if (fallback !== null) return fallback;
+      throw err;
+    }
   }
 
   if (mimeType === "application/vnd.google-apps.spreadsheet") {
-    const res = await withRetry(() =>
-      drive.files.export({ fileId, mimeType: "text/csv" }, { responseType: "text" })
-    );
-    return String(res.data ?? "");
+    try {
+      const res = await withRetry(() =>
+        drive.files.export({ fileId, mimeType: "text/csv" }, { responseType: "text" })
+      );
+      return String(res.data ?? "");
+    } catch (err) {
+      const fallback = await fetchPublicGoogleExport(fileId, mimeType);
+      if (fallback !== null) return fallback;
+      throw err;
+    }
   }
 
   if (
@@ -245,14 +278,26 @@ export async function syncDriveConnection(
       activeFileIds.add(file.fileId);
 
       try {
-        const meta = await withRetry(() =>
-          drive.files.get({
-            fileId: file.fileId,
-            fields: "id, name, trashed, modifiedTime, webViewLink",
-          })
-        );
+        let metaData: {
+          name?: string | null;
+          trashed?: boolean | null;
+          modifiedTime?: string | null;
+          webViewLink?: string | null;
+        } = {};
+        try {
+          const meta = await withRetry(() =>
+            drive.files.get({
+              fileId: file.fileId,
+              fields: "id, name, trashed, modifiedTime, webViewLink",
+              supportsAllDrives: true,
+            })
+          );
+          metaData = meta.data;
+        } catch {
+          // Public URLs may not be accessible via Drive metadata API; continue to public export fallback
+        }
 
-        if (meta.data.trashed) {
+        if (metaData.trashed) {
           await admin
             .from("knowledge_documents")
             .delete()
@@ -268,14 +313,14 @@ export async function syncDriveConnection(
             sourceType: "google_drive",
             externalId: file.fileId,
             driveSourceId: file.sourceId,
-            title: meta.data.name || file.name,
-            url: meta.data.webViewLink || file.webViewLink,
+            title: metaData.name || file.name,
+            url: metaData.webViewLink || file.webViewLink || undefined,
             mimeType: file.mimeType,
             content: text,
             allowedRoles: file.allowedRoles,
             metadata: {
               drive_file_id: file.fileId,
-              modified_time: meta.data.modifiedTime,
+              modified_time: metaData.modifiedTime ?? null,
             },
           });
           if (!res.skipped) updated++;

@@ -49,6 +49,8 @@ export default function GoogleDrivePage() {
   const [browserFiles, setBrowserFiles] = useState<DriveBrowserItem[]>([]);
   const [activeConnId, setActiveConnId] = useState<string>("");
   const [syncing, setSyncing] = useState(false);
+  const [urlInput, setUrlInput] = useState("");
+  const [urlTitle, setUrlTitle] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -118,6 +120,90 @@ export default function GoogleDrivePage() {
       return;
     }
     setNotice(`Authorized "${file.name}" for sync. Scroll to Authorized Sync Sources or click Sync Now.`);
+    load();
+  }
+
+  function parseGoogleUrl(rawUrl: string): {
+    fileId: string;
+    sourceType: "folder" | "document" | "spreadsheet" | "file";
+    mimeType: string;
+  } | null {
+    const trimmed = rawUrl.trim();
+    const docMatch = trimmed.match(/docs\.google\.com\/document\/d\/([a-zA-Z0-9_-]+)/);
+    if (docMatch) {
+      return {
+        fileId: docMatch[1],
+        sourceType: "document",
+        mimeType: "application/vnd.google-apps.document",
+      };
+    }
+    const sheetMatch = trimmed.match(/docs\.google\.com\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
+    if (sheetMatch) {
+      return {
+        fileId: sheetMatch[1],
+        sourceType: "spreadsheet",
+        mimeType: "application/vnd.google-apps.spreadsheet",
+      };
+    }
+    const folderMatch = trimmed.match(/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/([a-zA-Z0-9_-]+)/);
+    if (folderMatch) {
+      return {
+        fileId: folderMatch[1],
+        sourceType: "folder",
+        mimeType: "application/vnd.google-apps.folder",
+      };
+    }
+    const fileMatch = trimmed.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/);
+    if (fileMatch) {
+      return {
+        fileId: fileMatch[1],
+        sourceType: "file",
+        mimeType: "text/plain",
+      };
+    }
+    return null;
+  }
+
+  async function handleAddByUrl(e: React.FormEvent) {
+    e.preventDefault();
+    const connId = activeConnId || connections[0]?.id;
+    if (!connId) {
+      setError("Connect a Google account first so TroopHub can sync sources.");
+      return;
+    }
+    const parsed = parseGoogleUrl(urlInput);
+    if (!parsed) {
+      setError(
+        "Please paste a valid Google Docs, Google Sheets, or Google Drive folder URL."
+      );
+      return;
+    }
+    setError(null);
+    setNotice(null);
+    const name =
+      urlTitle.trim() ||
+      `Google ${parsed.sourceType.charAt(0).toUpperCase() + parsed.sourceType.slice(1)} (${parsed.fileId.slice(0, 8)})`;
+
+    const res = await fetch("/api/google-drive/sources", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        connection_id: connId,
+        drive_file_id: parsed.fileId,
+        name,
+        mime_type: parsed.mimeType,
+        source_type: parsed.sourceType,
+        web_view_link: urlInput.trim(),
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || "Failed to add URL source");
+      return;
+    }
+    setUrlInput("");
+    setUrlTitle("");
+    setNotice(`Added "${name}". Click Sync Now to index it.`);
     load();
   }
 
@@ -260,6 +346,44 @@ export default function GoogleDrivePage() {
             ))}
           </div>
         </section>
+      )}
+
+      {/* Add by Public Google Docs / Sheets / Folder URL */}
+      {connections.length > 0 && (
+        <form
+          onSubmit={handleAddByUrl}
+          className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-3"
+        >
+          <h3 className="font-semibold text-slate-900">
+            Add by Google Docs / Sheets / Folder URL
+          </h3>
+          <p className="text-xs text-slate-500">
+            Paste any public (&ldquo;Anyone with the link&rdquo;) or shared Google Doc, Google Sheet, or Drive Folder link.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <input
+              type="url"
+              required
+              placeholder="https://docs.google.com/document/d/... or /spreadsheets/d/..."
+              value={urlInput}
+              onChange={(e) => setUrlInput(e.target.value)}
+              className="flex-1 min-w-[260px] rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+            <input
+              type="text"
+              placeholder="Title (optional, e.g. Packing List)"
+              value={urlTitle}
+              onChange={(e) => setUrlTitle(e.target.value)}
+              className="w-56 rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+            <button
+              type="submit"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800"
+            >
+              <Plus className="h-4 w-4" /> Add URL
+            </button>
+          </div>
+        </form>
       )}
 
       {/* Configured Sources & Sync History */}
