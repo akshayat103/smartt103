@@ -10,12 +10,15 @@ export async function GET() {
   if (auth.error) return auth.error;
 
   const admin = createAdminClient();
-  const [{ data: users }, { data: invitations }, { data: roles }] =
+  const [{ data: users }, { data: userRoles }, { data: invitations }, { data: roles }] =
     await Promise.all([
       admin
         .from("users")
-        .select("*, user_roles(role:roles(id, name, display_name))")
+        .select("*")
         .order("created_at", { ascending: false }),
+      admin
+        .from("user_roles")
+        .select("user_id, role:roles(id, name, display_name)"),
       admin
         .from("user_invitations")
         .select("*")
@@ -23,8 +26,20 @@ export async function GET() {
       admin.from("roles").select("*").order("hierarchy_level", { ascending: false }),
     ]);
 
+  const rolesByUser = new Map<string, Array<{ role: unknown }>>();
+  for (const ur of userRoles ?? []) {
+    const list = rolesByUser.get(ur.user_id) ?? [];
+    list.push({ role: ur.role });
+    rolesByUser.set(ur.user_id, list);
+  }
+
+  const enrichedUsers = (users ?? []).map((u) => ({
+    ...u,
+    user_roles: rolesByUser.get(u.id) ?? [],
+  }));
+
   return NextResponse.json({
-    users: users ?? [],
+    users: enrichedUsers,
     invitations: invitations ?? [],
     roles: roles ?? [],
   });
