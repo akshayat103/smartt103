@@ -10,8 +10,10 @@ import {
   resolveStorageUrl,
 } from "@/components/ui";
 import type { InventoryCategory, InventoryItem } from "@/lib/types";
+import WishlistPage from "../wishlist/page";
 
 export default function InventoryPage() {
+  const [activeTab, setActiveTab] = useState<"inventory" | "wishlist">("inventory");
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [categories, setCategories] = useState<InventoryCategory[]>([]);
   const [search, setSearch] = useState("");
@@ -198,6 +200,35 @@ export default function InventoryPage() {
 
   return (
     <div className="space-y-6">
+      <div className="flex gap-2 border-b border-slate-200 pb-3">
+        <button
+          type="button"
+          onClick={() => setActiveTab("inventory")}
+          className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+            activeTab === "inventory"
+              ? "bg-emerald-700 text-white"
+              : "text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          Inventory
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("wishlist")}
+          className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+            activeTab === "wishlist"
+              ? "bg-emerald-700 text-white"
+              : "text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          Wishlist
+        </button>
+      </div>
+
+      {activeTab === "wishlist" ? (
+        <WishlistPage />
+      ) : (
+        <>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-bold text-slate-900">Troop Inventory</h2>
@@ -805,6 +836,8 @@ export default function InventoryPage() {
         title={previewPhoto?.title}
         onClose={() => setPreviewPhoto(null)}
       />
+        </>
+      )}
     </div>
   );
 }

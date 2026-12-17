@@ -7,46 +7,52 @@ import {
   LayoutDashboard,
   Backpack,
   Tent,
-  ArrowLeftRight,
-  HeartHandshake,
   Receipt,
   Bot,
-  HardDrive,
-  MessageCircle,
   BarChart3,
   Bell,
   ShieldCheck,
-  Settings,
   LogOut,
   Menu,
   X,
   Compass,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { getHighestRoleLabel, hasAnyRole, ADMIN_ROLES } from "@/lib/rbac";
+import { getHighestRoleLabel, hasAnyRole } from "@/lib/rbac";
 import type { RoleName, UserProfile } from "@/lib/types";
 
 interface NavItem {
   label: string;
   href: string;
+  matchPrefixes?: string[];
   icon: React.ComponentType<{ className?: string }>;
   roles?: RoleName[];
 }
 
 const NAV_ITEMS: NavItem[] = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-  { label: "Inventory", href: "/inventory", icon: Backpack },
-  { label: "Outings", href: "/outings", icon: Tent },
-  { label: "Borrowing", href: "/borrowing", icon: ArrowLeftRight },
-  { label: "Wishlist", href: "/wishlist", icon: HeartHandshake },
+  {
+    label: "Inventory",
+    href: "/inventory",
+    matchPrefixes: ["/inventory", "/wishlist"],
+    icon: Backpack,
+  },
+  {
+    label: "Outings",
+    href: "/outings",
+    matchPrefixes: ["/outings", "/borrowing"],
+    icon: Tent,
+  },
   { label: "Purchases & Donations", href: "/purchases", icon: Receipt },
   { label: "TroopHub Assistant", href: "/assistant", icon: Bot },
-  { label: "Google Drive", href: "/google-drive", icon: HardDrive, roles: ADMIN_ROLES },
-  { label: "WhatsApp", href: "/whatsapp", icon: MessageCircle },
   { label: "Reports", href: "/reports", icon: BarChart3 },
   { label: "Notifications", href: "/notifications", icon: Bell },
-  { label: "Administration", href: "/admin", icon: ShieldCheck, roles: ADMIN_ROLES },
-  { label: "Settings", href: "/settings", icon: Settings },
+  {
+    label: "Administration",
+    href: "/admin",
+    matchPrefixes: ["/admin", "/google-drive", "/whatsapp", "/settings"],
+    icon: ShieldCheck,
+  },
 ];
 
 export function AppShell({
@@ -112,8 +118,10 @@ export function AppShell({
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
           {visibleNav.map((item) => {
             const Icon = item.icon;
-            const active =
-              pathname === item.href || pathname.startsWith(`${item.href}/`);
+            const prefixes = item.matchPrefixes ?? [item.href];
+            const active = prefixes.some(
+              (p) => pathname === p || pathname.startsWith(`${p}/`)
+            );
             return (
               <Link
                 key={item.href}

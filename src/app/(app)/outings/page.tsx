@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { Plus, Calendar, MapPin, Users } from "lucide-react";
 import { Badge, EmptyState } from "@/components/ui";
+import BorrowingPage from "../borrowing/page";
 
 interface OutingRow {
   id: string;
@@ -19,6 +20,7 @@ interface OutingRow {
 }
 
 export default function OutingsPage() {
+  const [activeTab, setActiveTab] = useState<"outings" | "borrowing">("outings");
   const [outings, setOutings] = useState<OutingRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [showAdd, setShowAdd] = useState(false);
@@ -69,6 +71,35 @@ export default function OutingsPage() {
 
   return (
     <div className="space-y-6">
+      <div className="flex gap-2 border-b border-slate-200 pb-3">
+        <button
+          type="button"
+          onClick={() => setActiveTab("outings")}
+          className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+            activeTab === "outings"
+              ? "bg-emerald-700 text-white"
+              : "text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          Outings
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("borrowing")}
+          className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+            activeTab === "borrowing"
+              ? "bg-emerald-700 text-white"
+              : "text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          Borrowing &amp; Requests
+        </button>
+      </div>
+
+      {activeTab === "borrowing" ? (
+        <BorrowingPage />
+      ) : (
+        <>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-bold text-slate-900">Outings & Campouts</h2>
@@ -232,6 +263,8 @@ export default function OutingsPage() {
             </div>
           </form>
         </div>
+      )}
+        </>
       )}
     </div>
   );

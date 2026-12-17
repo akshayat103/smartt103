@@ -2,8 +2,12 @@
 
 import React, { useEffect, useState } from "react";
 import { UserPlus, Shield, Bot, ScrollText } from "lucide-react";
-import { Badge } from "@/components/ui";
-import { ALL_ROLES } from "@/lib/rbac";
+import { Badge, UserTag, type UserSummary } from "@/components/ui";
+import { ADMIN_ROLES, ALL_ROLES, hasAnyRole } from "@/lib/rbac";
+import type { RoleName } from "@/lib/types";
+import GoogleDrivePage from "../google-drive/page";
+import WhatsAppPage from "../whatsapp/page";
+import SettingsPage from "../settings/page";
 
 interface AdminUser {
   id: string;
@@ -19,10 +23,14 @@ interface AuditLog {
   action: string;
   entity_type: string;
   created_at: string;
-  actor?: { full_name: string; email: string } | null;
+  actor?: UserSummary | null;
 }
 
 export default function AdminPage() {
+  const [activeTab, setActiveTab] = useState<
+    "users" | "google-drive" | "whatsapp" | "settings"
+  >("users");
+  const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [labels, setLabels] = useState<Record<string, string>>({});
   const [logs, setLogs] = useState<AuditLog[]>([]);
@@ -35,7 +43,7 @@ export default function AdminPage() {
   });
   const [message, setMessage] = useState<string | null>(null);
 
-  async function load() {
+  async function loadAdminData() {
     const [uRes, cRes, lRes] = await Promise.all([
       fetch("/api/admin/users").then((r) => r.json()),
       fetch("/api/admin/chatbot").then((r) => r.json()),
@@ -55,6 +63,18 @@ export default function AdminPage() {
         system_instructions: cRes.config.system_instructions ?? "",
         answer_style: cRes.config.answer_style ?? "concise",
       });
+    }
+  }
+
+  async function load() {
+    const meRes = await fetch("/api/settings").then((r) => r.json());
+    const roles: RoleName[] = meRes.user?.roles ?? [];
+    const adminAccess = hasAnyRole(roles, ADMIN_ROLES);
+    setIsAdmin(adminAccess);
+    if (adminAccess) {
+      await loadAdminData();
+    } else {
+      setActiveTab("settings");
     }
   }
 
@@ -86,12 +106,20 @@ export default function AdminPage() {
   }
 
   async function saveLabel(userId: string) {
-    const value = labels[userId] ?? "";
+    const nextValue = (labels[userId] ?? "").trim();
+    const existingValue = (users.find((u) => u.id === userId)?.admin_label ?? "").trim();
+    if (nextValue === existingValue) {
+      return;
+    }
     await fetch("/api/admin/users", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ user_id: userId, admin_label: value }),
+      body: JSON.stringify({ user_id: userId, admin_label: nextValue }),
     });
+    setUsers((prev) =>
+      prev.map((u) => (u.id === userId ? { ...u, admin_label: nextValue } : u))
+    );
+    setLabels((prev) => ({ ...prev, [userId]: nextValue }));
     setMessage("Label saved.");
   }
 
@@ -116,6 +144,67 @@ export default function AdminPage() {
 
   return (
     <div className="space-y-6">
+      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+        {isAdmin && (
+          <>
+            <button
+              type="button"
+              onClick={() => setActiveTab("users")}
+              className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+                activeTab === "users"
+                  ? "bg-emerald-700 text-white"
+                  : "text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              Users &amp; Assistant
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("google-drive")}
+              className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+                activeTab === "google-drive"
+                  ? "bg-emerald-700 text-white"
+                  : "text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              Google Drive
+            </button>
+          </>
+        )}
+        <button
+          type="button"
+          onClick={() => setActiveTab("whatsapp")}
+          className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+            activeTab === "whatsapp"
+              ? "bg-emerald-700 text-white"
+              : "text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          WhatsApp
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("settings")}
+          className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+            activeTab === "settings"
+              ? "bg-emerald-700 text-white"
+              : "text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          Settings
+        </button>
+      </div>
+
+      {isAdmin === null ? (
+        <div className="text-sm text-slate-500">Loading...</div>
+      ) : activeTab === "google-drive" && isAdmin ? (
+        <GoogleDrivePage />
+      ) : activeTab === "whatsapp" ? (
+        <WhatsAppPage />
+      ) : activeTab === "settings" ? (
+        <SettingsPage />
+      ) : (
+        <>
       <div>
         <h2 className="text-2xl font-bold text-slate-900">Administration</h2>
         <p className="text-sm text-slate-500">
@@ -342,7 +431,7 @@ export default function AdminPage() {
                   <span className="font-semibold text-slate-900">{l.action}</span>
                   <span className="text-slate-500">
                     {" "}
-                    by {l.actor?.full_name ?? "System"} ({l.entity_type})
+                    by <UserTag user={l.actor} fallback="System" /> ({l.entity_type})
                   </span>
                 </div>
                 <span className="text-slate-400 shrink-0">
@@ -353,6 +442,8 @@ export default function AdminPage() {
           </div>
         </section>
       </div>
+        </>
+      )}
     </div>
   );
 }
