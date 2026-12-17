@@ -65,6 +65,7 @@ export async function GET(
     scouts,
     patrols: meta.patrols ?? [],
     canEditPatrols,
+    rsvpEnabled: meta.rsvpForm.enabled,
   });
 }
 

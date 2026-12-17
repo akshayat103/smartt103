@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Users, GripVertical, Shield, Save } from "lucide-react";
+import { Users, GripVertical, Shield, Save, AlertTriangle } from "lucide-react";
 import { Badge } from "@/components/ui";
 import type { PatrolGroup } from "@/lib/outing-rsvp";
 
@@ -17,6 +17,7 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
   const [scouts, setScouts] = useState<ScoutOption[]>([]);
   const [patrols, setPatrols] = useState<PatrolGroup[]>([]);
   const [canEdit, setCanEdit] = useState(false);
+  const [rsvpEnabled, setRsvpEnabled] = useState(false);
   const [patrolCountInput, setPatrolCountInput] = useState(2);
   const [dragScoutId, setDragScoutId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -35,6 +36,7 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
         setPatrolCountInput(loadedPatrols.length);
       }
       setCanEdit(Boolean(data.canEditPatrols));
+      setRsvpEnabled(Boolean(data.rsvpEnabled));
     }
     setLoading(false);
   }, [outingId]);
@@ -121,6 +123,18 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
 
   return (
     <div className="space-y-6">
+      {canEdit && rsvpEnabled && (
+        <div className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-900">
+          <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" />
+          <div>
+            <strong>RSVP Form is still open:</strong> Members can still submit or change
+            their RSVP responses. Once registration closes, turn off{" "}
+            <em>RSVP Form Open to Members</em> under{" "}
+            <strong>Manage RSVP &amp; Responses</strong> so late signups don&apos;t miss
+            patrol assignment.
+          </div>
+        </div>
+      )}
       {error && <div className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
       {notice && (
         <div className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>
