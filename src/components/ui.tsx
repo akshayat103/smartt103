@@ -201,3 +201,62 @@ export function SignOutButton() {
     </button>
   );
 }
+
+export function resolveStorageUrl(raw?: string | null): string | null {
+  if (!raw) return null;
+  if (raw.startsWith("http://") || raw.startsWith("https://") || raw.startsWith("/")) {
+    return raw;
+  }
+  const colonIdx = raw.indexOf(":");
+  if (colonIdx > 0) {
+    const bucket = raw.slice(0, colonIdx);
+    const path = raw.slice(colonIdx + 1);
+    return `/api/upload?bucket=${encodeURIComponent(bucket)}&path=${encodeURIComponent(path)}`;
+  }
+  return raw;
+}
+
+export function PhotoModal({
+  url,
+  title,
+  onClose,
+}: {
+  url: string | null;
+  title?: string;
+  onClose: () => void;
+}) {
+  if (!url) return null;
+  const resolved = resolveStorageUrl(url);
+  if (!resolved) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4"
+      onClick={onClose}
+    >
+      <div
+        className="relative max-h-[90vh] max-w-3xl overflow-hidden rounded-xl bg-white p-3 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="mb-2 flex items-center justify-between gap-4 px-1">
+          <span className="truncate text-sm font-semibold text-slate-800">
+            {title || "Photo Preview"}
+          </span>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100"
+          >
+            Close
+          </button>
+        </div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={resolved}
+          alt={title || "Preview"}
+          className="max-h-[78vh] w-auto rounded-lg object-contain"
+        />
+      </div>
+    </div>
+  );
+}

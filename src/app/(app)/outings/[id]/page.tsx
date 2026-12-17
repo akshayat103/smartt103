@@ -47,6 +47,20 @@ export default function OutingDetailPage() {
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [assignForm, setAssignForm] = useState({ item_id: "", quantity: 1 });
+  const [returnTarget, setReturnTarget] = useState<{
+    id: string;
+    name: string;
+    checkedOutQty: number;
+  } | null>(null);
+  const [returnForm, setReturnForm] = useState({
+    returned_qty: 1,
+    damaged_qty: 0,
+    missing_qty: 0,
+    condition: "good",
+    notes: "",
+  });
+  const [returnPhoto, setReturnPhoto] = useState<File | null>(null);
+  const [returning, setReturning] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -104,25 +118,60 @@ export default function OutingDetailPage() {
     load();
   }
 
-  async function handleReturn(outingInventoryId: string, checkedOutQty: number) {
+  function openReturnModal(eqId: string, itemName: string, checkedOutQty: number) {
+    setReturnTarget({ id: eqId, name: itemName, checkedOutQty });
+    setReturnForm({
+      returned_qty: checkedOutQty,
+      damaged_qty: 0,
+      missing_qty: 0,
+      condition: "good",
+      notes: "",
+    });
+    setReturnPhoto(null);
+  }
+
+  async function handleReturnSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!returnTarget) return;
     setError(null);
+    setReturning(true);
+
+    let photoUrl: string | null = null;
+    if (returnPhoto) {
+      const fd = new FormData();
+      fd.append("file", returnPhoto);
+      fd.append("bucket", "outing-attachments");
+      const upRes = await fetch("/api/upload", { method: "POST", body: fd });
+      const upData = await upRes.json();
+      if (!upRes.ok) {
+        setReturning(false);
+        setError(upData.error || "Photo upload failed");
+        return;
+      }
+      photoUrl = `${upData.bucket}:${upData.storage_path}`;
+    }
+
     const res = await fetch(`/api/outings/${outingId}/equipment`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         action: "return",
-        outing_inventory_id: outingInventoryId,
-        returned_qty: checkedOutQty,
-        damaged_qty: 0,
-        missing_qty: 0,
-        condition: "good",
+        outing_inventory_id: returnTarget.id,
+        returned_qty: Number(returnForm.returned_qty),
+        damaged_qty: Number(returnForm.damaged_qty),
+        missing_qty: Number(returnForm.missing_qty),
+        condition: returnForm.condition,
+        notes: returnForm.notes || null,
+        photo_url: photoUrl,
       }),
     });
+    setReturning(false);
     if (!res.ok) {
       const d = await res.json();
       setError(d.error || "Return failed");
       return;
     }
+    setReturnTarget(null);
     load();
   }
 
@@ -264,11 +313,11 @@ export default function OutingDetailPage() {
                     {eq.status === "checked_out" && (
                       <button
                         type="button"
-                        onClick={() => handleReturn(eq.id, eq.checked_out_quantity)}
+                        onClick={() => openReturnModal(eq.id, eq.item.name, eq.checked_out_quantity)}
                         className="inline-flex items-center gap-1 rounded-md bg-emerald-700 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-800"
                       >
                         <ArrowDownToLine className="h-3.5 w-3.5" />
-                        Return All
+                        Return Gear
                       </button>
                     )}
                   </td>
@@ -278,6 +327,119 @@ export default function OutingDetailPage() {
           </tbody>
         </table>
       </div>
+
+      {returnTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <form
+            onSubmit={handleReturnSubmit}
+            className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 shadow-xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-slate-900">
+                Return Gear: {returnTarget.name}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setReturnTarget(null)}
+                className="text-sm text-slate-500"
+              >
+                Close
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-700">Returned Good</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={returnTarget.checkedOutQty}
+                  value={returnForm.returned_qty}
+                  onChange={(e) =>
+                    setReturnForm({ ...returnForm, returned_qty: Number(e.target.value) })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700">Damaged</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={returnTarget.checkedOutQty}
+                  value={returnForm.damaged_qty}
+                  onChange={(e) =>
+                    setReturnForm({ ...returnForm, damaged_qty: Number(e.target.value) })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700">Missing</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={returnTarget.checkedOutQty}
+                  value={returnForm.missing_qty}
+                  onChange={(e) =>
+                    setReturnForm({ ...returnForm, missing_qty: Number(e.target.value) })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700">Return Condition</label>
+              <select
+                value={returnForm.condition}
+                onChange={(e) => setReturnForm({ ...returnForm, condition: e.target.value })}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              >
+                <option value="good">Good</option>
+                <option value="fair">Fair</option>
+                <option value="needs_repair">Needs Repair</option>
+                <option value="damaged">Damaged</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700">Condition / Damage Notes</label>
+              <textarea
+                rows={2}
+                value={returnForm.notes}
+                onChange={(e) => setReturnForm({ ...returnForm, notes: e.target.value })}
+                placeholder="e.g. Zipper stuck, missing tent stake..."
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700">
+                Return / Damage Photo (optional)
+              </label>
+              <input
+                type="file"
+                accept="image/*"
+                onChange={(e) => setReturnPhoto(e.target.files?.[0] ?? null)}
+                className="mt-1 w-full text-xs text-slate-600"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setReturnTarget(null)}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={returning}
+                className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+              >
+                {returning ? "Saving..." : "Confirm Return"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

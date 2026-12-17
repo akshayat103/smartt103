@@ -69,6 +69,41 @@ export async function POST(
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
+
+    if (body.photo_url || Number(body.damaged_qty ?? 0) > 0 || body.condition === "needs_repair" || body.condition === "damaged") {
+      const { data: oi } = await admin
+        .from("outing_inventory")
+        .select("item_id, unit_id")
+        .eq("id", body.outing_inventory_id)
+        .single();
+
+      if (oi?.item_id) {
+        const photos = body.photo_url ? [String(body.photo_url)] : [];
+        await admin.from("equipment_inspections").insert({
+          item_id: oi.item_id,
+          unit_id: oi.unit_id ?? null,
+          outing_id: outingId,
+          inspector_id: auth.ctx.user.id,
+          inspection_type: "return",
+          condition: body.condition ?? "good",
+          notes: body.notes ?? null,
+          photos,
+        });
+
+        if (Number(body.damaged_qty ?? 0) > 0 || body.condition === "needs_repair" || body.condition === "damaged") {
+          await admin.from("damage_reports").insert({
+            item_id: oi.item_id,
+            unit_id: oi.unit_id ?? null,
+            outing_id: outingId,
+            reported_by: auth.ctx.user.id,
+            severity: body.condition === "damaged" ? "major" : "moderate",
+            description: body.notes || `Returned in ${body.condition} condition`,
+            photos,
+          });
+        }
+      }
+    }
+
     await recordAuditLog({
       actorId: auth.ctx.user.id,
       action: "outing.equipment.return",

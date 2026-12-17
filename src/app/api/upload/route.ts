@@ -9,6 +9,33 @@ const ALLOWED_BUCKETS = new Set([
   "outing-attachments",
 ]);
 
+export async function GET(request: Request) {
+  const auth = await requireApiAuth();
+  if (auth.error) return auth.error;
+
+  const { searchParams } = new URL(request.url);
+  const bucket = searchParams.get("bucket") || "";
+  const path = searchParams.get("path") || "";
+
+  if (!ALLOWED_BUCKETS.has(bucket) || !path) {
+    return NextResponse.json({ error: "Invalid bucket or path" }, { status: 400 });
+  }
+
+  const admin = createAdminClient();
+  const { data, error } = await admin.storage
+    .from(bucket)
+    .createSignedUrl(path, 3600);
+
+  if (error || !data?.signedUrl) {
+    return NextResponse.json(
+      { error: error?.message ?? "File not found" },
+      { status: 404 }
+    );
+  }
+
+  return NextResponse.redirect(data.signedUrl);
+}
+
 export async function POST(request: Request) {
   const auth = await requireApiAuth();
   if (auth.error) return auth.error;

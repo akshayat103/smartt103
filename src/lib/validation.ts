@@ -35,6 +35,7 @@ export const inventoryItemSchema = z.object({
   vendor: z.string().max(160).optional().nullable(),
   warranty_info: z.string().max(500).optional().nullable(),
   storage_location: z.string().max(200).optional().nullable(),
+  photo_urls: z.array(z.string()).optional(),
   owner_type: z.enum(["troop", "individual"]).default("troop"),
   owner_name: z.string().max(160).optional().nullable(),
   notes: z.string().max(2000).optional().nullable(),

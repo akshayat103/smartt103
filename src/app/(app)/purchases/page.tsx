@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { Upload, Check, X } from "lucide-react";
-import { Badge } from "@/components/ui";
+import { Badge, PhotoModal, UserTag, type UserSummary } from "@/components/ui";
 
 interface PurchaseSub {
   id: string;
@@ -12,8 +12,13 @@ interface PurchaseSub {
   purchase_date: string;
   vendor: string | null;
   status: string;
-  submitter?: { full_name: string; email: string } | null;
-  receipts?: Array<{ id: string; file_name: string }>;
+  submitter?: UserSummary | null;
+  receipts?: Array<{
+    id: string;
+    file_name: string;
+    storage_path: string;
+    mime_type?: string | null;
+  }>;
 }
 
 interface DonationRow {
@@ -31,6 +36,7 @@ export default function PurchasesDonationsPage() {
   const [showPurchase, setShowPurchase] = useState(false);
   const [showDonation, setShowDonation] = useState(false);
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  const [previewPhoto, setPreviewPhoto] = useState<{ url: string; title: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const [pForm, setPForm] = useState({
@@ -182,10 +188,47 @@ export default function PurchasesDonationsPage() {
                   <td className="px-3 py-2.5 font-medium">
                     {p.item_name} (x{p.quantity})
                   </td>
-                  <td className="px-3 py-2.5">{p.submitter?.full_name ?? "Parent"}</td>
+                  <td className="px-3 py-2.5">
+                    <UserTag user={p.submitter} fallback="Parent" />
+                  </td>
                   <td className="px-3 py-2.5">${Number(p.purchase_amount).toFixed(2)}</td>
                   <td className="px-3 py-2.5 text-xs text-slate-500">
-                    {p.receipts?.length ?? 0} file(s)
+                    {p.receipts && p.receipts.length > 0 ? (
+                      <div className="flex flex-col gap-1">
+                        {p.receipts.map((r) => {
+                          const url = `/api/upload?bucket=receipts&path=${encodeURIComponent(
+                            r.storage_path
+                          )}`;
+                          const isImage =
+                            r.mime_type?.startsWith("image/") ||
+                            /\.(png|jpe?g|webp)$/i.test(r.file_name);
+                          return isImage ? (
+                            <button
+                              key={r.id}
+                              type="button"
+                              onClick={() =>
+                                setPreviewPhoto({ url, title: r.file_name })
+                              }
+                              className="text-left text-emerald-700 hover:underline truncate max-w-[140px]"
+                            >
+                              {r.file_name}
+                            </button>
+                          ) : (
+                            <a
+                              key={r.id}
+                              href={url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-emerald-700 hover:underline truncate max-w-[140px]"
+                            >
+                              {r.file_name}
+                            </a>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      "0 files"
+                    )}
                   </td>
                   <td className="px-3 py-2.5">
                     <Badge
@@ -378,6 +421,11 @@ export default function PurchasesDonationsPage() {
           </form>
         </div>
       )}
+      <PhotoModal
+        url={previewPhoto?.url ?? null}
+        title={previewPhoto?.title}
+        onClose={() => setPreviewPhoto(null)}
+      />
     </div>
   );
 }

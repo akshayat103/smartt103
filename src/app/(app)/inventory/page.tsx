@@ -1,8 +1,14 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Plus, Search, Wrench, Layers } from "lucide-react";
-import { Badge, conditionBadgeVariant, EmptyState } from "@/components/ui";
+import { Plus, Search, Wrench, Layers, Camera, HandHelping } from "lucide-react";
+import {
+  Badge,
+  conditionBadgeVariant,
+  EmptyState,
+  PhotoModal,
+  resolveStorageUrl,
+} from "@/components/ui";
 import type { InventoryCategory, InventoryItem } from "@/lib/types";
 
 export default function InventoryPage() {
@@ -15,6 +21,33 @@ export default function InventoryPage() {
   const [showAdd, setShowAdd] = useState(false);
   const [showCatModal, setShowCatModal] = useState(false);
   const [selectedItem, setSelectedItem] = useState<InventoryItem | null>(null);
+  const [itemHistory, setItemHistory] = useState<{
+    transactions?: Array<{
+      id: string;
+      transaction_type: string;
+      quantity_change: number;
+      notes: string | null;
+      created_at: string;
+    }>;
+    inspections?: Array<{
+      id: string;
+      inspection_type: string;
+      condition: string;
+      notes: string | null;
+      photos?: string[];
+      created_at: string;
+    }>;
+  } | null>(null);
+  const [itemPhotoFile, setItemPhotoFile] = useState<File | null>(null);
+  const [previewPhoto, setPreviewPhoto] = useState<{ url: string; title: string } | null>(null);
+  const [requestTarget, setRequestTarget] = useState<InventoryItem | null>(null);
+  const [requestForm, setRequestForm] = useState({
+    quantity: 1,
+    checkout_date: new Date().toISOString().slice(0, 10),
+    expected_return_date: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
+    purpose: "",
+  });
+  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const [form, setForm] = useState({
@@ -55,9 +88,61 @@ export default function InventoryPage() {
     loadData();
   }, [loadData]);
 
+  async function openInspect(item: InventoryItem) {
+    setSelectedItem(item);
+    setItemHistory(null);
+    const res = await fetch(`/api/inventory/${item.id}`).then((r) => r.json());
+    if (res.item) {
+      setItemHistory({
+        transactions: res.item.transactions ?? [],
+        inspections: res.item.inspections ?? [],
+      });
+    }
+  }
+
+  async function handleRequestGear(e: React.FormEvent) {
+    e.preventDefault();
+    if (!requestTarget) return;
+    setError(null);
+    const res = await fetch("/api/borrowing", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        item_id: requestTarget.id,
+        quantity: Number(requestForm.quantity),
+        direction: "troop_to_member",
+        checkout_date: requestForm.checkout_date,
+        expected_return_date: requestForm.expected_return_date,
+        purpose: requestForm.purpose || undefined,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || "Failed to submit gear request");
+      return;
+    }
+    setRequestTarget(null);
+    setNotice(`Gear request submitted for ${requestTarget.name}.`);
+  }
+
   async function handleCreateItem(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+
+    let primaryPhotoUrl: string | null = null;
+    if (itemPhotoFile) {
+      const fd = new FormData();
+      fd.append("file", itemPhotoFile);
+      fd.append("bucket", "inventory-photos");
+      const upRes = await fetch("/api/upload", { method: "POST", body: fd });
+      const upData = await upRes.json();
+      if (!upRes.ok) {
+        setError(upData.error || "Photo upload failed");
+        return;
+      }
+      primaryPhotoUrl = `${upData.bucket}:${upData.storage_path}`;
+    }
+
     const res = await fetch("/api/inventory", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -66,6 +151,7 @@ export default function InventoryPage() {
         category_id: form.category_id || null,
         quantity_owned: Number(form.quantity_owned),
         purchase_price: form.purchase_price ? Number(form.purchase_price) : null,
+        photo_urls: primaryPhotoUrl ? [primaryPhotoUrl] : [],
       }),
     });
     const data = await res.json();
@@ -74,6 +160,7 @@ export default function InventoryPage() {
       return;
     }
     setShowAdd(false);
+    setItemPhotoFile(null);
     setForm({
       name: "",
       description: "",
@@ -177,6 +264,10 @@ export default function InventoryPage() {
         </select>
       </div>
 
+      {notice && (
+        <div className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>
+      )}
+
       {/* Inventory Table */}
       {loading ? (
         <div className="text-sm text-slate-500">Loading inventory...</div>
@@ -200,15 +291,48 @@ export default function InventoryPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {items.map((item) => (
+              {items.map((item) => {
+                const thumbUrl = resolveStorageUrl(item.photo_urls?.[0]);
+                return (
                 <tr key={item.id} className="hover:bg-slate-50">
                   <td className="px-4 py-3">
-                    <div className="font-medium text-slate-900">{item.name}</div>
-                    {(item.brand || item.model) && (
-                      <div className="text-xs text-slate-500">
-                        {item.brand} {item.model}
+                    <div className="flex items-center gap-3">
+                      {thumbUrl ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPreviewPhoto({ url: thumbUrl, title: item.name })
+                          }
+                          className="h-9 w-9 shrink-0 overflow-hidden rounded-lg border border-slate-200 hover:opacity-85"
+                          title="View gear photo"
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={thumbUrl}
+                            alt={item.name}
+                            className="h-full w-full object-cover"
+                          />
+                        </button>
+                      ) : (
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-400">
+                          <Camera className="h-4 w-4" />
+                        </div>
+                      )}
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() => openInspect(item)}
+                          className="text-left font-medium text-slate-900 hover:text-emerald-700 hover:underline"
+                        >
+                          {item.name}
+                        </button>
+                        {(item.brand || item.model) && (
+                          <div className="text-xs text-slate-500">
+                            {item.brand} {item.model}
+                          </div>
+                        )}
                       </div>
-                    )}
+                    </div>
                   </td>
                   <td className="px-4 py-3 text-slate-600">
                     {item.category?.name ?? "Uncategorized"}
@@ -230,16 +354,38 @@ export default function InventoryPage() {
                     {item.storage_location || "—"}
                   </td>
                   <td className="px-4 py-3">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedItem(item)}
-                      className="text-xs font-medium text-emerald-700 hover:underline"
-                    >
-                      Inspect ({item.units?.length ?? 0} units)
-                    </button>
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => openInspect(item)}
+                        className="text-xs font-medium text-emerald-700 hover:underline"
+                      >
+                        History ({item.units?.length ?? 0})
+                      </button>
+                      {item.available_quantity > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRequestTarget(item);
+                            setRequestForm({
+                              quantity: 1,
+                              checkout_date: new Date().toISOString().slice(0, 10),
+                              expected_return_date: new Date(Date.now() + 7 * 86400000)
+                                .toISOString()
+                                .slice(0, 10),
+                              purpose: "",
+                            });
+                          }}
+                          className="inline-flex items-center gap-1 rounded bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
+                        >
+                          <HandHelping className="h-3 w-3" /> Request
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -348,6 +494,17 @@ export default function InventoryPage() {
                   value={form.purchase_price}
                   onChange={(e) => setForm({ ...form, purchase_price: e.target.value })}
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-slate-700">
+                  Gear Photo (optional)
+                </label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => setItemPhotoFile(e.target.files?.[0] ?? null)}
+                  className="mt-1 w-full text-xs text-slate-600"
                 />
               </div>
             </div>
@@ -480,9 +637,174 @@ export default function InventoryPage() {
                 {selectedItem.quantity_owned} owned).
               </p>
             )}
+
+            {itemHistory?.transactions && itemHistory.transactions.length > 0 && (
+              <div>
+                <h4 className="text-sm font-semibold text-slate-900 mb-2">
+                  Activity History
+                </h4>
+                <div className="max-h-48 overflow-y-auto divide-y divide-slate-100 rounded-lg border border-slate-200 text-xs">
+                  {itemHistory.transactions.map((tx) => (
+                    <div key={tx.id} className="flex items-center justify-between p-2.5">
+                      <div>
+                        <span className="font-semibold text-slate-800">
+                          {tx.transaction_type.replace("_", " ")}
+                        </span>
+                        {tx.notes && <span className="ml-2 text-slate-600">— {tx.notes}</span>}
+                      </div>
+                      <span className="text-slate-400">
+                        {new Date(tx.created_at).toLocaleDateString()}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {itemHistory?.inspections && itemHistory.inspections.length > 0 && (
+              <div>
+                <h4 className="text-sm font-semibold text-slate-900 mb-2">
+                  Return Inspections & Damage Photos
+                </h4>
+                <div className="space-y-2">
+                  {itemHistory.inspections.map((ins) => (
+                    <div key={ins.id} className="rounded-lg border border-slate-200 p-2.5 text-xs">
+                      <div className="flex items-center justify-between">
+                        <Badge variant={conditionBadgeVariant(ins.condition)}>
+                          {ins.condition.replace("_", " ")}
+                        </Badge>
+                        <span className="text-slate-400">
+                          {new Date(ins.created_at).toLocaleDateString()}
+                        </span>
+                      </div>
+                      {ins.notes && <p className="mt-1 text-slate-700">{ins.notes}</p>}
+                      {ins.photos && ins.photos.length > 0 && (
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          {ins.photos.map((p, idx) => {
+                            const url = resolveStorageUrl(p);
+                            if (!url) return null;
+                            return (
+                              <button
+                                key={idx}
+                                type="button"
+                                onClick={() =>
+                                  setPreviewPhoto({
+                                    url,
+                                    title: `${selectedItem.name} Inspection`,
+                                  })
+                                }
+                                className="overflow-hidden rounded border border-slate-200"
+                              >
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={url}
+                                  alt="Inspection"
+                                  className="h-14 w-14 object-cover"
+                                />
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
+
+      {/* Request Gear Modal */}
+      {requestTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <form
+            onSubmit={handleRequestGear}
+            className="w-full max-w-md space-y-4 rounded-xl bg-white p-6 shadow-xl"
+          >
+            <h3 className="text-lg font-bold text-slate-900">
+              Request Gear: {requestTarget.name}
+            </h3>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="col-span-2">
+                <label className="block text-xs font-medium text-slate-700">
+                  Quantity (Available: {requestTarget.available_quantity})
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={requestTarget.available_quantity}
+                  required
+                  value={requestForm.quantity}
+                  onChange={(e) =>
+                    setRequestForm({ ...requestForm, quantity: Number(e.target.value) })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700">Checkout Date</label>
+                <input
+                  type="date"
+                  required
+                  value={requestForm.checkout_date}
+                  onChange={(e) =>
+                    setRequestForm({ ...requestForm, checkout_date: e.target.value })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700">Return Date</label>
+                <input
+                  type="date"
+                  required
+                  value={requestForm.expected_return_date}
+                  onChange={(e) =>
+                    setRequestForm({ ...requestForm, expected_return_date: e.target.value })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div className="col-span-2">
+                <label className="block text-xs font-medium text-slate-700">
+                  Purpose / Trip Name
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Yosemite Campout"
+                  value={requestForm.purpose}
+                  onChange={(e) =>
+                    setRequestForm({ ...requestForm, purpose: e.target.value })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setRequestTarget(null)}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800"
+              >
+                Submit Request
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      <PhotoModal
+        url={previewPhoto?.url ?? null}
+        title={previewPhoto?.title}
+        onClose={() => setPreviewPhoto(null)}
+      />
     </div>
   );
 }
