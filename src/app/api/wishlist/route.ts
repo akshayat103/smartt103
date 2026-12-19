@@ -13,7 +13,7 @@ export async function GET() {
   const { data, error } = await admin
     .from("wishlist_items")
     .select(
-      "*, category:inventory_categories(id, name), commitments:wishlist_commitments(id, user_id, quantity_committed, status, notes, user:users(id, full_name))"
+      "*, category:inventory_categories(id, name), commitments:wishlist_commitments(id, user_id, quantity_committed, status, notes, user:users(id, full_name, email, dashboard_preferences))"
     )
     .order("priority", { ascending: false })
     .order("created_at", { ascending: false });
@@ -22,7 +22,23 @@ export async function GET() {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  return NextResponse.json({ items: data ?? [] });
+  const PRIORITY_RANK: Record<string, number> = {
+    urgent: 0,
+    high: 1,
+    medium: 2,
+    low: 3,
+  };
+
+  const sorted = (data ?? []).sort((a, b) => {
+    const rankA = PRIORITY_RANK[a.priority] ?? 99;
+    const rankB = PRIORITY_RANK[b.priority] ?? 99;
+    if (rankA !== rankB) return rankA - rankB;
+    return (
+      new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    );
+  });
+
+  return NextResponse.json({ items: sorted });
 }
 
 export async function POST(request: Request) {

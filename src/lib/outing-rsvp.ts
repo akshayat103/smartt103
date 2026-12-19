@@ -179,10 +179,15 @@ export const DEFAULT_RSVP_FIELDS: RsvpField[] = [
   {
     id: "leadership_role",
     label:
-      "Do you want to lead the event as a Patrol Leader or Senior Patrol Leader?",
+      "Do you want to lead the event as a Patrol Leader, Senior Patrol Leader, or Assistant Senior Patrol Leader?",
     type: "select",
     required: true,
-    options: ["Yes, Patrol Leader", "Yes, SPL", "Yes, ASPL", "No"],
+    options: [
+      "Patrol Leader",
+      "Senior Patrol Leader",
+      "Assistant Senior Patrol Leader",
+      "None at all",
+    ],
   },
   {
     id: "sec_permission",
@@ -315,10 +320,15 @@ export const RSVP_TEMPLATE_PACKS: RsvpTemplatePack[] = [
       },
       {
         label:
-          "Do you want to lead the event as a Patrol Leader or Senior Patrol Leader?",
+          "Do you want to lead the event as a Patrol Leader, Senior Patrol Leader, or Assistant Senior Patrol Leader?",
         type: "select",
         required: true,
-        options: ["Yes, Patrol Leader", "Yes, SPL", "Yes, ASPL", "No"],
+        options: [
+          "Patrol Leader",
+          "Senior Patrol Leader",
+          "Assistant Senior Patrol Leader",
+          "None at all",
+        ],
       },
     ],
   },
@@ -390,7 +400,9 @@ export function parseOutingMeta(rawNotes?: string | null): OutingMeta {
               parsed.rsvpForm.fields.length > 0 &&
               (parsed.rsvpForm.fields.length > 4 ||
                 parsed.rsvpForm.fields.some((f) => f.type === "section"))
-                ? parsed.rsvpForm.fields
+                ? parsed.rsvpForm.fields.filter(
+                    (f) => f.id !== "patrol" && f.id !== "gear_notes"
+                  )
                 : DEFAULT_RSVP_FIELDS,
           }
         : defaultMeta.rsvpForm,

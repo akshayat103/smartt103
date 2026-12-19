@@ -398,36 +398,19 @@ export function OutingRsvpPanel({
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {safeStep === 0 && (
-            <>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">
-                  Participant Type *
-                </label>
-                <select
-                  value={participantType}
-                  onChange={(e) => setParticipantType(e.target.value as "scout" | "adult")}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                >
-                  <option value="scout">Scout</option>
-                  <option value="adult">Adult Leader / Parent</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">
-                  Attending? *
-                </label>
-                <select
-                  value={rsvpStatus}
-                  onChange={(e) =>
-                    setRsvpStatus(e.target.value as "confirmed" | "declined")
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                >
-                  <option value="confirmed">Yes — Attending</option>
-                  <option value="declined">No — Cannot Attend</option>
-                </select>
-              </div>
-            </>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-medium text-slate-700">
+                Participant Type *
+              </label>
+              <select
+                value={participantType}
+                onChange={(e) => setParticipantType(e.target.value as "scout" | "adult")}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              >
+                <option value="scout">Scout</option>
+                <option value="adult">Adult Leader / Parent</option>
+              </select>
+            </div>
           )}
 
           {activePage.fields.map((field) => (

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { Plus, ExternalLink, HeartHandshake } from "lucide-react";
-import { Badge, EmptyState } from "@/components/ui";
+import { Badge, EmptyState, UserTag, type UserSummary } from "@/components/ui";
 
 interface WishlistItem {
   id: string;
@@ -19,7 +19,7 @@ interface WishlistItem {
     id: string;
     quantity_committed: number;
     status: string;
-    user?: { full_name: string } | null;
+    user?: UserSummary | null;
   }>;
 }
 
@@ -114,78 +114,115 @@ export default function WishlistPage() {
           description="Administrators and Quartermasters can add equipment needed by the troop."
         />
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {items.map((w) => {
-            const remaining = Math.max(
-              0,
-              w.quantity_needed - Math.max(w.quantity_committed, w.quantity_purchased)
-            );
+        <div className="space-y-8">
+          {(["urgent", "high", "medium", "low"] as const).map((level) => {
+            const group = items.filter((i) => i.priority === level);
+            if (group.length === 0) return null;
+            const labelMap = {
+              urgent: "Urgent Priority",
+              high: "High Priority",
+              medium: "Medium Priority",
+              low: "Low Priority",
+            };
+            const badgeVariant =
+              level === "urgent"
+                ? "red"
+                : level === "high"
+                ? "amber"
+                : level === "medium"
+                ? "blue"
+                : "slate";
+
             return (
-              <div
-                key={w.id}
-                className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-xs"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <Badge variant={w.priority === "urgent" ? "red" : "amber"}>
-                      {w.priority} priority
-                    </Badge>
-                    <Badge variant={w.status === "received" ? "green" : "blue"}>
-                      {w.status.replace("_", " ")}
-                    </Badge>
-                  </div>
-                  <h3 className="mt-3 text-lg font-semibold text-slate-900">{w.item_name}</h3>
-                  {w.description && (
-                    <p className="mt-1 text-sm text-slate-600">{w.description}</p>
-                  )}
-                  <div className="mt-3 flex flex-wrap gap-4 text-xs text-slate-600">
-                    <span>Needed: {w.quantity_needed}</span>
-                    <span>Committed: {w.quantity_committed}</span>
-                    <span>Purchased: {w.quantity_purchased}</span>
-                    {w.estimated_price && (
-                      <span>Est. ${Number(w.estimated_price).toFixed(2)}</span>
-                    )}
-                  </div>
-                  {w.commitments && w.commitments.length > 0 && (
-                    <div className="mt-3 rounded-lg bg-slate-50 p-2.5 text-xs text-slate-600">
-                      Committed by:{" "}
-                      {w.commitments
-                        .map((c) => `${c.user?.full_name ?? "Parent"} (${c.quantity_committed})`)
-                        .join(", ")}
-                    </div>
-                  )}
+              <section key={level} className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <Badge variant={badgeVariant}>{labelMap[level]}</Badge>
+                  <span className="text-xs text-slate-500">
+                    {group.length} item{group.length === 1 ? "" : "s"}
+                  </span>
                 </div>
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  {group.map((w) => {
+                    const remaining = Math.max(
+                      0,
+                      w.quantity_needed -
+                        Math.max(w.quantity_committed, w.quantity_purchased)
+                    );
+                    return (
+                      <div
+                        key={w.id}
+                        className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-xs"
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <Badge variant={badgeVariant}>
+                              {w.priority} priority
+                            </Badge>
+                            <Badge variant={w.status === "received" ? "green" : "blue"}>
+                              {w.status.replace("_", " ")}
+                            </Badge>
+                          </div>
+                          <h3 className="mt-3 text-lg font-semibold text-slate-900">
+                            {w.item_name}
+                          </h3>
+                          {w.description && (
+                            <p className="mt-1 text-sm text-slate-600">{w.description}</p>
+                          )}
+                          <div className="mt-3 flex flex-wrap gap-4 text-xs text-slate-600">
+                            <span>Needed: {w.quantity_needed}</span>
+                            <span>Committed: {w.quantity_committed}</span>
+                            <span>Purchased: {w.quantity_purchased}</span>
+                            {w.estimated_price && (
+                              <span>Est. ${Number(w.estimated_price).toFixed(2)}</span>
+                            )}
+                          </div>
+                          {w.commitments && w.commitments.length > 0 && (
+                            <div className="mt-3 rounded-lg bg-slate-50 p-2.5 text-xs text-slate-600 flex flex-wrap items-center gap-x-2 gap-y-1">
+                              <span>Committed by:</span>
+                              {w.commitments.map((c, idx) => (
+                                <span key={c.id} className="inline-flex items-center gap-1">
+                                  <UserTag user={c.user} fallback="Parent" /> ({c.quantity_committed})
+                                  {idx < w.commitments!.length - 1 ? "," : ""}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
 
-                <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
-                  {w.product_url ? (
-                    <a
-                      href={w.product_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-xs font-medium text-sky-700 hover:underline"
-                    >
-                      Product Link <ExternalLink className="h-3 w-3" />
-                    </a>
-                  ) : (
-                    <span />
-                  )}
+                        <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
+                          {w.product_url ? (
+                            <a
+                              href={w.product_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 text-xs font-medium text-sky-700 hover:underline"
+                            >
+                              Product Link <ExternalLink className="h-3 w-3" />
+                            </a>
+                          ) : (
+                            <span />
+                          )}
 
-                  {remaining > 0 ? (
-                    <button
-                      type="button"
-                      onClick={() => handleCommit(w.id)}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800"
-                    >
-                      <HeartHandshake className="h-3.5 w-3.5" />
-                      Commit to Buy (1)
-                    </button>
-                  ) : (
-                    <span className="text-xs font-medium text-emerald-700">
-                      Fully committed
-                    </span>
-                  )}
+                          {remaining > 0 ? (
+                            <button
+                              type="button"
+                              onClick={() => handleCommit(w.id)}
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800"
+                            >
+                              <HeartHandshake className="h-3.5 w-3.5" />
+                              Commit to Buy (1)
+                            </button>
+                          ) : (
+                            <span className="text-xs font-medium text-emerald-700">
+                              Fully committed
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-              </div>
+              </section>
             );
           })}
         </div>
