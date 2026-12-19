@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { Send, Bot, RefreshCw, ExternalLink, Plus } from "lucide-react";
+import { Send, Bot, RefreshCw, ExternalLink, Plus, Trash2 } from "lucide-react";
 import type { Citation } from "@/lib/types";
 
 interface ChatMessage {
@@ -105,6 +105,26 @@ export default function AssistantPage() {
     setSyncing(false);
   }
 
+  async function handleDeleteSession(sessionId: string) {
+    const res = await fetch(`/api/assistant/chat?sessionId=${encodeURIComponent(sessionId)}`, {
+      method: "DELETE",
+    });
+    if (!res.ok) {
+      setError("Failed to delete chat");
+      return;
+    }
+    const remaining = sessions.filter((s) => s.id !== sessionId);
+    setSessions(remaining);
+    if (activeSessionId === sessionId) {
+      if (remaining[0]) {
+        await loadSession(remaining[0].id);
+      } else {
+        setActiveSessionId(null);
+        setMessages([]);
+      }
+    }
+  }
+
   return (
     <div className="grid h-[calc(100vh-8rem)] grid-cols-1 gap-4 lg:grid-cols-4">
       {/* Sidebar History */}
@@ -124,18 +144,30 @@ export default function AssistantPage() {
         </div>
         <div className="flex-1 space-y-1 overflow-y-auto">
           {sessions.map((s) => (
-            <button
+            <div
               key={s.id}
-              type="button"
-              onClick={() => loadSession(s.id)}
-              className={`w-full truncate rounded-lg px-3 py-2 text-left text-xs ${
+              className={`group flex items-center justify-between gap-1 rounded-lg px-2 py-1.5 text-xs ${
                 s.id === activeSessionId
                   ? "bg-emerald-50 font-semibold text-emerald-800"
                   : "text-slate-600 hover:bg-slate-50"
               }`}
             >
-              {s.title}
-            </button>
+              <button
+                type="button"
+                onClick={() => loadSession(s.id)}
+                className="flex-1 truncate text-left px-1 py-0.5"
+              >
+                {s.title}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDeleteSession(s.id)}
+                className="opacity-0 group-hover:opacity-100 rounded p-1 text-slate-400 hover:text-rose-600 transition-opacity"
+                title="Delete chat"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
           ))}
         </div>
         <button

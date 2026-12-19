@@ -1,6 +1,11 @@
 import OpenAI from "openai";
 import { createAdminClient } from "./supabase/admin";
 import { sha256Hash } from "./crypto";
+import {
+  fetchScoutingOrgContext,
+  isScoutingProgramQuestion,
+  syncScoutingOrgKnowledge,
+} from "./scouting-org";
 import type { Citation, RoleName } from "./types";
 
 function getOpenAIClient(): OpenAI {
@@ -284,6 +289,13 @@ export async function syncStructuredTroopKnowledge(): Promise<{
     if (!res.skipped) indexedDocs++;
   }
 
+  // 5. Core Scouting.org reference pages (Merit Badges, Rank Requirements, Awards)
+  try {
+    indexedDocs += await syncScoutingOrgKnowledge();
+  } catch {
+    // Do not fail troop sync if scouting.org is temporarily unreachable
+  }
+
   return { indexedDocs };
 }
 
@@ -393,10 +405,27 @@ export async function answerTroopQuestion(params: {
     relevantChunks = [...exactMatches, ...relevantChunks].slice(0, 10);
   }
 
+  // Live Scouting.org lookup for merit badges, rank requirements, awards, or fallback
+  if (isScoutingProgramQuestion(params.question) || relevantChunks.length === 0) {
+    const scoutingPages = await fetchScoutingOrgContext(params.question);
+    for (let i = 0; i < scoutingPages.length; i++) {
+      const sp = scoutingPages[i];
+      relevantChunks.push({
+        id: `scouting-org-${i}`,
+        document_id: `scouting-org:${sp.url}`,
+        title: sp.title,
+        url: sp.url,
+        source_type: "scouting.org",
+        content: sp.content.slice(0, 5000),
+        similarity: 0.95,
+      });
+    }
+  }
+
   if (relevantChunks.length === 0) {
     return {
       answer:
-        "I could not find relevant information in the authorized TroopHub knowledge base to answer that question. Please check if the relevant Google Drive documents are synced or if you have permission to view those records.",
+        "I could not find relevant information in the authorized TroopHub knowledge base or on scouting.org to answer that question. Please check if the relevant Google Drive documents are synced or if you have permission to view those records.",
       citations: [],
     };
   }

@@ -9,11 +9,15 @@ import {
   PhotoModal,
   resolveStorageUrl,
 } from "@/components/ui";
-import type { InventoryCategory, InventoryItem } from "@/lib/types";
+import type { InventoryCategory, InventoryItem, RoleName } from "@/lib/types";
+import { hasAnyRole, hasPermission, LEADERSHIP_ROLES } from "@/lib/rbac";
 import WishlistPage from "../wishlist/page";
 
 export default function InventoryPage() {
   const [activeTab, setActiveTab] = useState<"inventory" | "wishlist">("inventory");
+  const [canRequestGear, setCanRequestGear] = useState(false);
+  const [isLeadership, setIsLeadership] = useState(false);
+  const [canViewSpending, setCanViewSpending] = useState(false);
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [categories, setCategories] = useState<InventoryCategory[]>([]);
   const [search, setSearch] = useState("");
@@ -49,6 +53,15 @@ export default function InventoryPage() {
     expected_return_date: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
     purpose: "",
   });
+  const [lendTarget, setLendTarget] = useState<InventoryItem | null>(null);
+  const [lendForm, setLendForm] = useState({
+    borrower_name: "",
+    quantity: 1,
+    checkout_date: new Date().toISOString().slice(0, 10),
+    expected_return_date: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
+    notes: "",
+  });
+  const [alreadyInStorage, setAlreadyInStorage] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -77,12 +90,17 @@ export default function InventoryPage() {
     if (categoryId) params.set("categoryId", categoryId);
     if (condition) params.set("condition", condition);
 
-    const [itemsRes, catsRes] = await Promise.all([
+    const [itemsRes, catsRes, meRes] = await Promise.all([
       fetch(`/api/inventory?${params.toString()}`).then((r) => r.json()),
       fetch("/api/inventory/categories").then((r) => r.json()),
+      fetch("/api/settings").then((r) => r.json()),
     ]);
     setItems(itemsRes.items ?? []);
     setCategories(catsRes.categories ?? []);
+    const roles: RoleName[] = meRes.user?.roles ?? [];
+    setCanRequestGear(hasPermission(roles, "borrowing.request"));
+    setIsLeadership(hasAnyRole(roles, LEADERSHIP_ROLES));
+    setCanViewSpending(roles.length > 0 && !roles.every((r) => r === "scout"));
     setLoading(false);
   }, [search, categoryId, condition]);
 
@@ -127,6 +145,32 @@ export default function InventoryPage() {
     setNotice(`Gear request submitted for ${requestTarget.name}.`);
   }
 
+  async function handleLendGear(e: React.FormEvent) {
+    e.preventDefault();
+    if (!lendTarget) return;
+    setError(null);
+    const res = await fetch("/api/borrowing/lend", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        item_id: lendTarget.id,
+        borrower_name: lendForm.borrower_name,
+        quantity: Number(lendForm.quantity),
+        checkout_date: lendForm.checkout_date,
+        expected_return_date: lendForm.expected_return_date,
+        notes: lendForm.notes || null,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || "Failed to lend gear");
+      return;
+    }
+    setNotice(`Lent ${lendForm.quantity}x ${lendTarget.name} to ${lendForm.borrower_name}.`);
+    setLendTarget(null);
+    loadData();
+  }
+
   async function handleCreateItem(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -152,7 +196,12 @@ export default function InventoryPage() {
         ...form,
         category_id: form.category_id || null,
         quantity_owned: Number(form.quantity_owned),
-        purchase_price: form.purchase_price ? Number(form.purchase_price) : null,
+        purchase_price: alreadyInStorage
+          ? 0
+          : form.purchase_price
+          ? Number(form.purchase_price)
+          : null,
+        notes: alreadyInStorage ? "Already in storage (bought beforehand)" : undefined,
         photo_urls: primaryPhotoUrl ? [primaryPhotoUrl] : [],
       }),
     });
@@ -162,6 +211,7 @@ export default function InventoryPage() {
       return;
     }
     setShowAdd(false);
+    setAlreadyInStorage(false);
     setItemPhotoFile(null);
     setForm({
       name: "",
@@ -397,24 +447,46 @@ export default function InventoryPage() {
                       >
                         History ({item.units?.length ?? 0})
                       </button>
-                      {item.available_quantity > 0 && (
+                      {isLeadership && item.available_quantity > 0 ? (
                         <button
                           type="button"
                           onClick={() => {
-                            setRequestTarget(item);
-                            setRequestForm({
+                            setLendTarget(item);
+                            setLendForm({
+                              borrower_name: "",
                               quantity: 1,
                               checkout_date: new Date().toISOString().slice(0, 10),
                               expected_return_date: new Date(Date.now() + 7 * 86400000)
                                 .toISOString()
                                 .slice(0, 10),
-                              purpose: "",
+                              notes: "",
                             });
                           }}
-                          className="inline-flex items-center gap-1 rounded bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
+                          className="inline-flex items-center gap-1 rounded bg-emerald-700 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-800"
                         >
-                          <HandHelping className="h-3 w-3" /> Request
+                          <HandHelping className="h-3 w-3" /> Lend
                         </button>
+                      ) : (
+                        canRequestGear &&
+                        item.available_quantity > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRequestTarget(item);
+                              setRequestForm({
+                                quantity: 1,
+                                checkout_date: new Date().toISOString().slice(0, 10),
+                                expected_return_date: new Date(Date.now() + 7 * 86400000)
+                                  .toISOString()
+                                  .slice(0, 10),
+                                purpose: "",
+                              });
+                            }}
+                            className="inline-flex items-center gap-1 rounded bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
+                          >
+                            <HandHelping className="h-3 w-3" /> Request
+                          </button>
+                        )
                       )}
                     </div>
                   </td>
@@ -424,6 +496,48 @@ export default function InventoryPage() {
             </tbody>
           </table>
         </div>
+      )}
+
+      {/* Spending by Category (Visible to everyone except Scouts) */}
+      {canViewSpending && !loading && items.length > 0 && (
+        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="font-semibold text-slate-900">Spending by Category</h3>
+            <span className="text-sm font-bold text-emerald-800">
+              Total: $
+              {items
+                .reduce(
+                  (sum, it) => sum + Number(it.purchase_price ?? 0) * Math.max(1, it.quantity_owned),
+                  0
+                )
+                .toFixed(2)}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {Object.entries(
+              items.reduce<Record<string, { spent: number; count: number }>>((acc, it) => {
+                const cat = it.category?.name ?? "Other";
+                if (!acc[cat]) acc[cat] = { spent: 0, count: 0 };
+                acc[cat].spent += Number(it.purchase_price ?? 0) * Math.max(1, it.quantity_owned);
+                acc[cat].count += it.quantity_owned;
+                return acc;
+              }, {})
+            )
+              .sort((a, b) => b[1].spent - a[1].spent)
+              .map(([cat, info]) => (
+                <div
+                  key={cat}
+                  className="rounded-lg border border-slate-100 bg-slate-50 p-3 text-xs"
+                >
+                  <div className="font-semibold text-slate-800 truncate">{cat}</div>
+                  <div className="mt-1 text-base font-bold text-slate-900">
+                    ${info.spent.toFixed(2)}
+                  </div>
+                  <div className="text-slate-500">{info.count} unit(s)</div>
+                </div>
+              ))}
+          </div>
+        </section>
       )}
 
       {/* Add Item Modal */}
@@ -521,16 +635,28 @@ export default function InventoryPage() {
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">Purchase Price ($)</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  value={form.purchase_price}
-                  onChange={(e) => setForm({ ...form, purchase_price: e.target.value })}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
+              <div className="sm:col-span-2">
+                <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={alreadyInStorage}
+                    onChange={(e) => setAlreadyInStorage(e.target.checked)}
+                  />
+                  Already in storage (bought beforehand — no new purchase cost)
+                </label>
               </div>
+              {!alreadyInStorage && (
+                <div>
+                  <label className="block text-xs font-medium text-slate-700">Purchase Price ($)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={form.purchase_price}
+                    onChange={(e) => setForm({ ...form, purchase_price: e.target.value })}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+              )}
               <div className="sm:col-span-2">
                 <label className="block text-xs font-medium text-slate-700">
                   Gear Photo (optional)
@@ -829,6 +955,102 @@ export default function InventoryPage() {
                 className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800"
               >
                 Submit Request
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Lend Gear Modal (Quartermaster / Leadership) */}
+      {lendTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <form
+            onSubmit={handleLendGear}
+            className="w-full max-w-md space-y-4 rounded-xl bg-white p-6 shadow-xl"
+          >
+            <h3 className="text-lg font-bold text-slate-900">
+              Lend Gear: {lendTarget.name}
+            </h3>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="col-span-2">
+                <label className="block text-xs font-medium text-slate-700">
+                  Borrower Name (Scout / Parent / Leader) *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Alex Smith"
+                  value={lendForm.borrower_name}
+                  onChange={(e) =>
+                    setLendForm({ ...lendForm, borrower_name: e.target.value })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div className="col-span-2">
+                <label className="block text-xs font-medium text-slate-700">
+                  Quantity (Available: {lendTarget.available_quantity})
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={lendTarget.available_quantity}
+                  required
+                  value={lendForm.quantity}
+                  onChange={(e) =>
+                    setLendForm({ ...lendForm, quantity: Number(e.target.value) })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700">Checkout Date</label>
+                <input
+                  type="date"
+                  required
+                  value={lendForm.checkout_date}
+                  onChange={(e) =>
+                    setLendForm({ ...lendForm, checkout_date: e.target.value })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700">Expected Return</label>
+                <input
+                  type="date"
+                  required
+                  value={lendForm.expected_return_date}
+                  onChange={(e) =>
+                    setLendForm({ ...lendForm, expected_return_date: e.target.value })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div className="col-span-2">
+                <label className="block text-xs font-medium text-slate-700">Notes</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Point Reyes Campout"
+                  value={lendForm.notes}
+                  onChange={(e) => setLendForm({ ...lendForm, notes: e.target.value })}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setLendTarget(null)}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800"
+              >
+                Confirm Lend
               </button>
             </div>
           </form>

@@ -18,7 +18,26 @@ export async function GET() {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  return NextResponse.json({ categories: data ?? [] });
+  const list = data ?? [];
+  if (!list.some((c) => c.name.toLowerCase() === "other")) {
+    const { data: otherCat } = await admin
+      .from("inventory_categories")
+      .upsert(
+        {
+          name: "Other",
+          slug: "other",
+          description: "Miscellaneous troop equipment",
+          is_custom: false,
+          sort_order: 999,
+        },
+        { onConflict: "slug" }
+      )
+      .select("*")
+      .single();
+    if (otherCat) list.push(otherCat);
+  }
+
+  return NextResponse.json({ categories: list });
 }
 
 export async function POST(request: Request) {
