@@ -51,6 +51,7 @@ export default function OutingDetailPage() {
     "equipment" | "rsvp" | "manage-rsvp" | "patrols"
   >("equipment");
   const [canManageRsvp, setCanManageRsvp] = useState(false);
+  const [isOutingAdmin, setIsOutingAdmin] = useState(false);
   const [canManageEquipment, setCanManageEquipment] = useState(false);
   const [outing, setOuting] = useState<OutingDetail | null>(null);
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
@@ -96,6 +97,7 @@ export default function OutingDetailPage() {
     ]);
     setOuting(oRes.outing ?? null);
     setCanManageRsvp(Boolean(rsvpRes.canManageRsvp));
+    setIsOutingAdmin(Boolean(rsvpRes.isAdmin));
     const userRoles: RoleName[] = meRes.user?.roles ?? [];
     const canEditEquip = hasAnyRole(userRoles, LEADERSHIP_ROLES);
     setCanManageEquipment(canEditEquip);
@@ -290,7 +292,7 @@ export default function OutingDetailPage() {
             <ClipboardCheck className="h-4 w-4" />
             RSVP Now
           </button>
-          {canManageRsvp && (
+          {isOutingAdmin && (
             <button
               type="button"
               onClick={openEditDetails}

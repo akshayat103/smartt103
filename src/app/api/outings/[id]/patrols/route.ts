@@ -35,7 +35,10 @@ export async function GET(
     "troop_admin",
     "scoutmaster",
   ]);
-  const isSpl = meta.splUserIds.includes(auth.ctx.user.id);
+  const isSpl =
+    !auth.ctx.user.view_as_role &&
+    !auth.ctx.roles.includes("parent") &&
+    meta.splUserIds.includes(auth.ctx.user.id);
   const canEditPatrols = isAdmin || isSpl;
 
   const { data: participants } = await admin
@@ -99,7 +102,10 @@ export async function PATCH(
     "troop_admin",
     "scoutmaster",
   ]);
-  const isSpl = meta.splUserIds.includes(auth.ctx.user.id);
+  const isSpl =
+    !auth.ctx.user.view_as_role &&
+    !auth.ctx.roles.includes("parent") &&
+    meta.splUserIds.includes(auth.ctx.user.id);
   if (!isAdmin && !isSpl) {
     return NextResponse.json(
       { error: "Forbidden: only SPL, Scoutmaster, or Admins can edit patrol assignments" },

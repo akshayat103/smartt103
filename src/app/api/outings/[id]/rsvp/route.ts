@@ -5,7 +5,12 @@ import { ADMIN_ROLES, hasAnyRole } from "@/lib/rbac";
 import { parseOutingMeta, serializeOutingMeta } from "@/lib/outing-rsvp";
 import { recordAuditLog } from "@/lib/audit";
 
-async function getOutingAndPermissions(outingId: string, userId: string, roles: string[]) {
+async function getOutingAndPermissions(
+  outingId: string,
+  userId: string,
+  roles: string[],
+  viewAsRole?: string | null
+) {
   const admin = createAdminClient();
   const { data: outing, error } = await admin
     .from("outings")
@@ -20,7 +25,11 @@ async function getOutingAndPermissions(outingId: string, userId: string, roles: 
     "troop_admin",
     "scoutmaster",
   ]);
-  const isSpl = meta.splUserIds.includes(userId);
+  // When Super Admin is previewing a role via "View as", show the true non-SPL experience for that role
+  const isSpl =
+    !viewAsRole &&
+    !roles.includes("parent") &&
+    meta.splUserIds.includes(userId);
   return { admin, outing, meta, isAdmin, isSpl };
 }
 
@@ -35,7 +44,8 @@ export async function GET(
   const info = await getOutingAndPermissions(
     outingId,
     auth.ctx.user.id,
-    auth.ctx.roles
+    auth.ctx.roles,
+    auth.ctx.user.view_as_role
   );
   if (!info) {
     return NextResponse.json({ error: "Outing not found" }, { status: 404 });
@@ -93,7 +103,8 @@ export async function PATCH(
   const info = await getOutingAndPermissions(
     outingId,
     auth.ctx.user.id,
-    auth.ctx.roles
+    auth.ctx.roles,
+    auth.ctx.user.view_as_role
   );
   if (!info) {
     return NextResponse.json({ error: "Outing not found" }, { status: 404 });
@@ -163,7 +174,8 @@ export async function POST(
   const info = await getOutingAndPermissions(
     outingId,
     auth.ctx.user.id,
-    auth.ctx.roles
+    auth.ctx.roles,
+    auth.ctx.user.view_as_role
   );
   if (!info) {
     return NextResponse.json({ error: "Outing not found" }, { status: 404 });
