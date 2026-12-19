@@ -319,11 +319,47 @@ export function OutingRsvpPanel({
     const activePage = pages[safeStep];
     const isLastStep = safeStep === pages.length - 1;
 
+    const drivingField = rsvpForm.fields.find(
+      (f) =>
+        f.id.includes("attending_driving_choice") ||
+        f.label.toLowerCase().includes("my scout is attending and i will")
+    );
+    const drivingChoice = drivingField ? (answers[drivingField.id] ?? "") : "";
+    const isParentDriving = drivingChoice.startsWith("Drive");
+
+    function isFieldVisible(f: RsvpField): boolean {
+      const lower = f.label.toLowerCase();
+      if (
+        f.id.includes("seat_belts") ||
+        f.id.includes("vehicle_make_model_year") ||
+        lower.includes("seat belt") ||
+        lower.includes("make / model / year")
+      ) {
+        return isParentDriving;
+      }
+      return true;
+    }
+
+    function isFieldRequired(f: RsvpField): boolean {
+      const lower = f.label.toLowerCase();
+      if (
+        f.id === "scout_name" ||
+        f.id === "emergency_contact_name" ||
+        f.id === "emergency_contact_number" ||
+        lower.includes("scout name") ||
+        lower.includes("emergency contact")
+      ) {
+        return true;
+      }
+      return f.required;
+    }
+
     function validatePage(pageFields: RsvpField[]): string | null {
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       for (const f of pageFields) {
+        if (!isFieldVisible(f)) continue;
         const val = (answers[f.id] ?? "").trim();
-        if (f.required && !val) {
+        if (isFieldRequired(f) && !val) {
           return `Please fill out "${f.label}".`;
         }
         if (f.type === "email" && val && !emailRegex.test(val)) {
@@ -413,7 +449,9 @@ export function OutingRsvpPanel({
             </div>
           )}
 
-          {activePage.fields.map((field) => (
+          {activePage.fields.filter(isFieldVisible).map((field) => {
+            const required = isFieldRequired(field);
+            return (
             <div
               key={field.id}
               className={
@@ -423,12 +461,12 @@ export function OutingRsvpPanel({
               }
             >
               <label className="block text-xs font-medium text-slate-700">
-                {field.label} {field.required && <span className="text-rose-600">*</span>}
+                {field.label} {required && <span className="text-rose-600">*</span>}
               </label>
               {field.type === "textarea" ? (
                 <textarea
                   rows={2}
-                  required={field.required}
+                  required={required}
                   placeholder={field.placeholder}
                   value={answers[field.id] ?? ""}
                   onChange={(e) =>
@@ -438,7 +476,7 @@ export function OutingRsvpPanel({
                 />
               ) : field.type === "select" ? (
                 <select
-                  required={field.required}
+                  required={required}
                   value={answers[field.id] ?? ""}
                   onChange={(e) =>
                     setAnswers((prev) => ({ ...prev, [field.id]: e.target.value }))
@@ -455,7 +493,7 @@ export function OutingRsvpPanel({
               ) : (
                 <input
                   type={field.type}
-                  required={field.required}
+                  required={required}
                   placeholder={field.placeholder}
                   value={answers[field.id] ?? ""}
                   onChange={(e) =>
@@ -465,7 +503,8 @@ export function OutingRsvpPanel({
                 />
               )}
             </div>
-          ))}
+            );
+          })}
         </div>
 
         <div className="flex items-center justify-between border-t border-slate-100 pt-4">

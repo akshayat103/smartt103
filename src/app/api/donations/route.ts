@@ -33,10 +33,7 @@ export async function POST(request: Request) {
   if (auth.error) return auth.error;
 
   const body = await request.json();
-  const donorName = String(body.donor_name ?? "").trim();
-  if (!donorName) {
-    return NextResponse.json({ error: "Donor name is required" }, { status: 400 });
-  }
+  const donorName = String(body.donor_name ?? "").trim() || "Anonymous";
 
   const admin = createAdminClient();
   const { data, error } = await admin

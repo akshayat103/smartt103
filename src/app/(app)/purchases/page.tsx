@@ -375,8 +375,7 @@ export default function PurchasesDonationsPage() {
           >
             <h3 className="text-lg font-bold text-slate-900">Record Donation</h3>
             <input
-              required
-              placeholder="Donor Name *"
+              placeholder="Donor Name (optional — defaults to Anonymous)"
               value={dForm.donor_name}
               onChange={(e) => setDForm({ ...dForm, donor_name: e.target.value })}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
