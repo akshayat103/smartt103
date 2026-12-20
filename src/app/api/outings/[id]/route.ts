@@ -91,10 +91,12 @@ export async function PATCH(
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
+  let metaChanged = false;
   if (Array.isArray(body.selected_checklist_items)) {
     meta.selectedChecklistItems = body.selected_checklist_items.map((x: unknown) =>
       String(x)
     );
+    metaChanged = true;
   }
 
   const allowed: Record<string, unknown> = {};
@@ -110,7 +112,6 @@ export async function PATCH(
     if (key in body) allowed[key] = body[key];
   }
 
-  let metaChanged = false;
   if (typeof body.archived === "boolean") {
     meta.archived = body.archived;
     metaChanged = true;

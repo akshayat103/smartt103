@@ -404,10 +404,18 @@ export function OutingRsvpPanel({
       const lower = f.label.toLowerCase();
       if (
         f.id === "scout_name" ||
+        f.id === "scout_email" ||
         f.id === "emergency_contact_name" ||
         f.id === "emergency_contact_number" ||
+        f.id === "seat_belts" ||
+        f.id === "vehicle_make_model_year" ||
+        f.id === "leadership_role" ||
         lower.includes("scout name") ||
-        lower.includes("emergency contact")
+        lower === "email" ||
+        lower.includes("emergency contact") ||
+        lower.includes("seat belt") ||
+        lower.includes("make / model / year") ||
+        lower.includes("patrol leader")
       ) {
         return true;
       }
