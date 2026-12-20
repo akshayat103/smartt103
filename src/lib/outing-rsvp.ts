@@ -578,8 +578,20 @@ export function parseScoutLeaderNames(scoutLeader?: string | null): string[] {
   if (!scoutLeader) return [];
   return scoutLeader
     .split(",")
-    .map((s) => s.trim().toLowerCase())
+    .map((s) => s.replace(/\s*\([^)]*\)\s*$/, "").trim().toLowerCase())
     .filter((s) => s.length > 0 && s !== "tbd");
+}
+
+export function parseScoutLeaderEmails(scoutLeader?: string | null): string[] {
+  if (!scoutLeader) return [];
+  const emails: string[] = [];
+  for (const part of scoutLeader.split(",")) {
+    const match = part.match(/\(([^)@\s]+@[^)\s]+)\)/);
+    if (match?.[1]) {
+      emails.push(match[1].trim().toLowerCase());
+    }
+  }
+  return emails;
 }
 
 export function isUserOutingSpl(
@@ -598,7 +610,8 @@ export function isUserOutingSpl(
   const normEmail = (user.email ?? "").trim().toLowerCase();
   const emailMatch = Boolean(
     normEmail &&
-      (meta.splEmails ?? []).some((e) => e.trim().toLowerCase() === normEmail)
+      ((meta.splEmails ?? []).some((e) => e.trim().toLowerCase() === normEmail) ||
+        parseScoutLeaderEmails(meta.details?.scoutLeader).includes(normEmail))
   );
   const normName = (user.full_name ?? "").trim().toLowerCase();
   const nameMatch = Boolean(

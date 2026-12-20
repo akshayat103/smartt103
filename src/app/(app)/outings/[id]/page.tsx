@@ -78,6 +78,7 @@ export default function OutingDetailPage() {
   const [canManageEquipment, setCanManageEquipment] = useState(false);
   const [scoutLeaderOptions, setScoutLeaderOptions] = useState<string[]>([]);
   const [adultLeaderOptions, setAdultLeaderOptions] = useState<string[]>([]);
+  const [leaderEmailByName, setLeaderEmailByName] = useState<Record<string, string>>({});
   const [selectedChecklist, setSelectedChecklist] = useState<string[]>([]);
   const [savingChecklist, setSavingChecklist] = useState(false);
   const [outing, setOuting] = useState<OutingDetail | null>(null);
@@ -131,30 +132,75 @@ export default function OutingDetailPage() {
       participant_name: string;
       participant_type: string;
       rsvp_status: string;
+      role?: string | null;
+      user?: { email?: string } | null;
     }>;
     const candRows = (rsvpRes.splCandidates ?? []) as Array<{
       full_name: string;
+      email?: string;
       isRegisteredScout?: boolean;
     }>;
+
+    const emailMap: Record<string, string> = {};
+    for (const c of candRows) {
+      if (c.full_name && c.email) {
+        emailMap[c.full_name.trim().toLowerCase()] = c.email.trim();
+      }
+    }
+    for (const r of respRows) {
+      let respEmail = r.user?.email || "";
+      if (r.role && r.role.startsWith("{")) {
+        try {
+          const parsed = JSON.parse(r.role) as { answers?: Record<string, string> };
+          respEmail =
+            parsed.answers?.scout_email || parsed.answers?.parents_email || respEmail;
+        } catch {
+          // ignore
+        }
+      }
+      if (r.participant_name && respEmail && !emailMap[r.participant_name.trim().toLowerCase()]) {
+        emailMap[r.participant_name.trim().toLowerCase()] = respEmail.trim();
+      }
+    }
+    for (const p of outingRes.outing?.participants ?? []) {
+      let pEmail = p.user?.email || "";
+      if (p.role && p.role.startsWith("{")) {
+        try {
+          const parsed = JSON.parse(p.role) as { answers?: Record<string, string> };
+          pEmail = parsed.answers?.scout_email || parsed.answers?.parents_email || pEmail;
+        } catch {
+          // ignore
+        }
+      }
+      if (p.participant_name && pEmail && !emailMap[p.participant_name.trim().toLowerCase()]) {
+        emailMap[p.participant_name.trim().toLowerCase()] = pEmail.trim();
+      }
+    }
+    setLeaderEmailByName(emailMap);
+
+    const formatLeaderOption = (name: string) => {
+      const em = emailMap[name.trim().toLowerCase()];
+      return em ? `${name} (${em})` : name;
+    };
 
     const scoutSet = new Set<string>();
     for (const r of respRows) {
       if (r.rsvp_status === "confirmed" && r.participant_type === "scout") {
-        scoutSet.add(r.participant_name);
+        scoutSet.add(formatLeaderOption(r.participant_name));
       }
     }
     for (const c of candRows) {
-      if (c.isRegisteredScout) scoutSet.add(c.full_name);
+      if (c.isRegisteredScout) scoutSet.add(formatLeaderOption(c.full_name));
     }
 
     const adultSet = new Set<string>();
     for (const r of respRows) {
       if (r.rsvp_status === "confirmed" && r.participant_type === "adult") {
-        adultSet.add(r.participant_name);
+        adultSet.add(formatLeaderOption(r.participant_name));
       }
     }
     for (const c of candRows) {
-      if (!c.isRegisteredScout) adultSet.add(c.full_name);
+      if (!c.isRegisteredScout) adultSet.add(formatLeaderOption(c.full_name));
     }
 
     setScoutLeaderOptions(Array.from(scoutSet));
@@ -398,17 +444,61 @@ export default function OutingDetailPage() {
             <span className="block text-[11px] font-semibold uppercase text-slate-400">
               SPL
             </span>
-            <span className="font-medium text-slate-900">
-              {outing.details?.scoutLeader || "TBD"}
-            </span>
+            <div className="font-medium text-slate-900 space-y-0.5">
+              {(() => {
+                const raw = outing.details?.scoutLeader || "TBD";
+                if (raw.trim().toLowerCase() === "tbd") return "TBD";
+                return raw.split(",").map((entry, idx) => {
+                  const trimmed = entry.trim();
+                  const match = trimmed.match(/^(.*?)\s*\(([^)@\s]+@[^)\s]+)\)\s*$/);
+                  const name = match ? match[1].trim() : trimmed;
+                  const email =
+                    match?.[2]?.trim() ||
+                    leaderEmailByName[name.toLowerCase()] ||
+                    "";
+                  return (
+                    <div key={`${name}-${idx}`}>
+                      <span>{name}</span>
+                      {email && (
+                        <span className="block text-xs font-normal text-slate-500">
+                          {email}
+                        </span>
+                      )}
+                    </div>
+                  );
+                });
+              })()}
+            </div>
           </div>
           <div>
             <span className="block text-[11px] font-semibold uppercase text-slate-400">
               Adult Leader
             </span>
-            <span className="font-medium text-slate-900">
-              {outing.details?.adultLeader || "TBD"}
-            </span>
+            <div className="font-medium text-slate-900 space-y-0.5">
+              {(() => {
+                const raw = outing.details?.adultLeader || "TBD";
+                if (raw.trim().toLowerCase() === "tbd") return "TBD";
+                return raw.split(",").map((entry, idx) => {
+                  const trimmed = entry.trim();
+                  const match = trimmed.match(/^(.*?)\s*\(([^)@\s]+@[^)\s]+)\)\s*$/);
+                  const name = match ? match[1].trim() : trimmed;
+                  const email =
+                    match?.[2]?.trim() ||
+                    leaderEmailByName[name.toLowerCase()] ||
+                    "";
+                  return (
+                    <div key={`${name}-${idx}`}>
+                      <span>{name}</span>
+                      {email && (
+                        <span className="block text-xs font-normal text-slate-500">
+                          {email}
+                        </span>
+                      )}
+                    </div>
+                  );
+                });
+              })()}
+            </div>
           </div>
           <div>
             <span className="block text-[11px] font-semibold uppercase text-slate-400">
