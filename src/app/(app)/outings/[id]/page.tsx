@@ -55,6 +55,8 @@ export default function OutingDetailPage() {
   const [isOutingAdmin, setIsOutingAdmin] = useState(false);
   const [canManageEquipment, setCanManageEquipment] = useState(false);
   const [canRequestDirectly, setCanRequestDirectly] = useState(false);
+  const [scoutLeaderOptions, setScoutLeaderOptions] = useState<string[]>([]);
+  const [adultLeaderOptions, setAdultLeaderOptions] = useState<string[]>([]);
   const [outing, setOuting] = useState<OutingDetail | null>(null);
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -100,6 +102,39 @@ export default function OutingDetailPage() {
     setOuting(oRes.outing ?? null);
     setCanManageRsvp(Boolean(rsvpRes.canManageRsvp));
     setIsOutingAdmin(Boolean(rsvpRes.isAdmin));
+
+    const respRows = (rsvpRes.responses ?? []) as Array<{
+      participant_name: string;
+      participant_type: string;
+      rsvp_status: string;
+    }>;
+    const candRows = (rsvpRes.splCandidates ?? []) as Array<{
+      full_name: string;
+      isRegisteredScout?: boolean;
+    }>;
+
+    const scoutSet = new Set<string>();
+    for (const r of respRows) {
+      if (r.rsvp_status === "confirmed" && r.participant_type === "scout") {
+        scoutSet.add(r.participant_name);
+      }
+    }
+    for (const c of candRows) {
+      if (c.isRegisteredScout) scoutSet.add(c.full_name);
+    }
+
+    const adultSet = new Set<string>();
+    for (const r of respRows) {
+      if (r.rsvp_status === "confirmed" && r.participant_type === "adult") {
+        adultSet.add(r.participant_name);
+      }
+    }
+    for (const c of candRows) {
+      if (!c.isRegisteredScout) adultSet.add(c.full_name);
+    }
+
+    setScoutLeaderOptions(Array.from(scoutSet));
+    setAdultLeaderOptions(Array.from(adultSet));
     const userRoles: RoleName[] = meRes.user?.roles ?? [];
     const canEditEquip = hasAnyRole(userRoles, LEADERSHIP_ROLES);
     setCanManageEquipment(canEditEquip);
@@ -734,7 +769,34 @@ export default function OutingDetailPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700">Scout Leader</label>
+                <label className="block text-xs font-medium text-slate-700">Scout Leader(s)</label>
+                {scoutLeaderOptions.length > 0 && (
+                  <select
+                    value=""
+                    onChange={(e) => {
+                      const picked = e.target.value;
+                      if (!picked) return;
+                      const current = detailsForm.scoutLeader
+                        .split(",")
+                        .map((s) => s.trim())
+                        .filter((s) => s && s.toLowerCase() !== "tbd");
+                      if (!current.includes(picked)) {
+                        setDetailsForm({
+                          ...detailsForm,
+                          scoutLeader: [...current, picked].join(", "),
+                        });
+                      }
+                    }}
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs text-slate-700"
+                  >
+                    <option value="">+ Pick from Registered Scouts...</option>
+                    {scoutLeaderOptions.map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 <input
                   placeholder="e.g. TBD or Alex Smith"
                   value={detailsForm.scoutLeader}
@@ -745,7 +807,34 @@ export default function OutingDetailPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700">Adult Leader</label>
+                <label className="block text-xs font-medium text-slate-700">Adult Leader(s)</label>
+                {adultLeaderOptions.length > 0 && (
+                  <select
+                    value=""
+                    onChange={(e) => {
+                      const picked = e.target.value;
+                      if (!picked) return;
+                      const current = detailsForm.adultLeader
+                        .split(",")
+                        .map((s) => s.trim())
+                        .filter((s) => s && s.toLowerCase() !== "tbd");
+                      if (!current.includes(picked)) {
+                        setDetailsForm({
+                          ...detailsForm,
+                          adultLeader: [...current, picked].join(", "),
+                        });
+                      }
+                    }}
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs text-slate-700"
+                  >
+                    <option value="">+ Pick from Registered Adults / Leaders...</option>
+                    {adultLeaderOptions.map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 <input
                   placeholder="e.g. TBD or Ravi S."
                   value={detailsForm.adultLeader}
