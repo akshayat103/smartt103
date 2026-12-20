@@ -174,6 +174,12 @@ export async function PATCH(
         body.details.permissionSlipDeadline ?? meta.details.permissionSlipDeadline ?? ""
       ),
       summary: String(body.details.summary ?? meta.details.summary ?? ""),
+      locationAddress: String(
+        body.details.locationAddress ?? meta.details.locationAddress ?? ""
+      ),
+      googleMapsUrl: String(
+        body.details.googleMapsUrl ?? meta.details.googleMapsUrl ?? ""
+      ),
     };
     metaChanged = true;
   }

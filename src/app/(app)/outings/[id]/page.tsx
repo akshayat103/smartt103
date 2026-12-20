@@ -2,7 +2,18 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { Printer, Plus, CheckCircle2, ArrowDownToLine, Pencil, ClipboardCheck } from "lucide-react";
+import {
+  Printer,
+  Plus,
+  CheckCircle2,
+  ArrowDownToLine,
+  Pencil,
+  ClipboardCheck,
+  ChevronDown,
+  ChevronRight,
+  MapPin,
+  ExternalLink,
+} from "lucide-react";
 import { Badge } from "@/components/ui";
 import { OutingRsvpPanel } from "@/components/OutingRsvpPanel";
 import { OutingPatrolsPanel } from "@/components/OutingPatrolsPanel";
@@ -101,12 +112,15 @@ export default function OutingDetailPage() {
   const [returnPhoto, setReturnPhoto] = useState<File | null>(null);
   const [returning, setReturning] = useState(false);
   const [showEditDetails, setShowEditDetails] = useState(false);
+  const [locationExpanded, setLocationExpanded] = useState(false);
   const [detailsForm, setDetailsForm] = useState({
     name: "",
     outing_type: "campout",
     start_date: "",
     end_date: "",
     location: "",
+    locationAddress: "",
+    googleMapsUrl: "",
     status: "planned",
     scoutLeader: "TBD",
     adultLeader: "TBD",
@@ -327,6 +341,8 @@ export default function OutingDetailPage() {
       start_date: outing.start_date,
       end_date: outing.end_date,
       location: outing.location ?? "",
+      locationAddress: outing.details?.locationAddress ?? "",
+      googleMapsUrl: outing.details?.googleMapsUrl ?? "",
       status: outing.status,
       scoutLeader: outing.details?.scoutLeader ?? "TBD",
       adultLeader: outing.details?.adultLeader ?? "TBD",
@@ -374,6 +390,8 @@ export default function OutingDetailPage() {
           eventLabel: detailsForm.eventLabel,
           permissionSlipDeadline: detailsForm.permissionSlipDeadline,
           summary: detailsForm.summary,
+          locationAddress: detailsForm.locationAddress,
+          googleMapsUrl: detailsForm.googleMapsUrl,
         },
       }),
     });
@@ -521,12 +539,85 @@ export default function OutingDetailPage() {
           </div>
           <div>
             <span className="block text-[11px] font-semibold uppercase text-slate-400">
-              Location
+              When
             </span>
-            <span className="font-medium text-slate-900">
-              {outing.location || "TBD"}
-            </span>
+            <div className="font-medium text-slate-900">
+              <span>{outing.start_date} to {outing.end_date}</span>
+              {(() => {
+                const startMs = Date.parse(outing.start_date);
+                const endMs = Date.parse(outing.end_date);
+                if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return null;
+                const nights = Math.max(0, Math.round((endMs - startMs) / 86400000));
+                const label = nights === 0 ? "Day trip" : `${nights} ${nights === 1 ? "night" : "nights"}`;
+                return (
+                  <span className="block text-xs font-normal text-slate-500">
+                    {label}
+                  </span>
+                );
+              })()}
+            </div>
           </div>
+        </div>
+
+        {/* Collapsible Location Section */}
+        <div className="border-t border-slate-100 pt-3">
+          <button
+            type="button"
+            onClick={() => setLocationExpanded((prev) => !prev)}
+            className="flex w-full items-center justify-between text-left text-sm font-medium text-slate-800 hover:text-emerald-800"
+          >
+            <span className="flex items-center gap-2">
+              {locationExpanded ? (
+                <ChevronDown className="h-4 w-4 text-slate-400" />
+              ) : (
+                <ChevronRight className="h-4 w-4 text-slate-400" />
+              )}
+              <MapPin className="h-4 w-4 text-emerald-700" />
+              <span className="text-[11px] font-semibold uppercase text-slate-400">
+                Location:
+              </span>
+              <span className="font-medium text-slate-900">
+                {outing.location || "TBD"}
+              </span>
+            </span>
+          </button>
+          {locationExpanded && (
+            <div className="mt-2.5 ml-6 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs space-y-1.5">
+              <div>
+                <span className="font-semibold text-slate-700">Address: </span>
+                <span className="text-slate-600">
+                  {outing.details?.locationAddress || outing.location || "Not provided"}
+                </span>
+              </div>
+              {(() => {
+                const rawUrl = (outing.details?.googleMapsUrl || "").trim();
+                const queryTarget = (
+                  outing.details?.locationAddress ||
+                  outing.location ||
+                  ""
+                ).trim();
+                const mapsHref =
+                  rawUrl ||
+                  (queryTarget
+                    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(queryTarget)}`
+                    : "");
+                if (!mapsHref) return null;
+                return (
+                  <div>
+                    <a
+                      href={mapsHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-medium text-emerald-700 hover:underline"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      Open in Google Maps
+                    </a>
+                  </div>
+                );
+              })()}
+            </div>
+          )}
         </div>
 
         {(outing.details?.summary || outing.description) && (
@@ -539,19 +630,6 @@ export default function OutingDetailPage() {
             </p>
           </div>
         )}
-
-        <div className="no-print flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-          <span className="text-xs text-slate-500">
-            Planning to attend? Please submit your RSVP before the deadline.
-          </span>
-          <button
-            type="button"
-            onClick={() => setActiveTab("rsvp")}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
-          >
-            Go to RSVP Form →
-          </button>
-        </div>
       </section>
 
       {error && (
@@ -1401,10 +1479,33 @@ export default function OutingDetailPage() {
               <div>
                 <label className="block text-xs font-medium text-slate-700">Location</label>
                 <input
-                  placeholder="e.g. Mission Peak"
+                  placeholder="e.g. Point Reyes"
                   value={detailsForm.location}
                   onChange={(e) =>
                     setDetailsForm({ ...detailsForm, location: e.target.value })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700">Location Address</label>
+                <input
+                  placeholder="e.g. 1 Bear Valley Rd, Point Reyes Station, CA"
+                  value={detailsForm.locationAddress}
+                  onChange={(e) =>
+                    setDetailsForm({ ...detailsForm, locationAddress: e.target.value })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-slate-700">Google Maps Link</label>
+                <input
+                  type="url"
+                  placeholder="https://maps.google.com/..."
+                  value={detailsForm.googleMapsUrl}
+                  onChange={(e) =>
+                    setDetailsForm({ ...detailsForm, googleMapsUrl: e.target.value })
                   }
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 />

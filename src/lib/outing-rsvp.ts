@@ -30,6 +30,8 @@ export interface OutingDetails {
   eventLabel: string;
   permissionSlipDeadline: string;
   summary: string;
+  locationAddress?: string;
+  googleMapsUrl?: string;
 }
 
 export interface PatrolGroup {
@@ -547,6 +549,8 @@ export function parseOutingMeta(rawNotes?: string | null): OutingMeta {
         eventLabel: parsed.details?.eventLabel ?? "",
         permissionSlipDeadline: parsed.details?.permissionSlipDeadline ?? "",
         summary: parsed.details?.summary ?? "",
+        locationAddress: parsed.details?.locationAddress ?? "",
+        googleMapsUrl: parsed.details?.googleMapsUrl ?? "",
       },
       archived: Boolean(parsed.archived),
       patrols: Array.isArray(parsed.patrols) ? parsed.patrols : [],
