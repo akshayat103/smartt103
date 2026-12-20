@@ -115,7 +115,7 @@ export async function syncOutingNormalizedData(
         display_name: ev.name,
         email: null,
         leader_role: "event_leader",
-        access_password_hash: ev.passwordHash || null,
+        access_password_hash: ev.encryptedPassword || null,
       });
     }
 
