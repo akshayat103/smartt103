@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireApiAuth } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ADMIN_ROLES, COMMITTEE_AND_UP, hasAnyRole } from "@/lib/rbac";
-import { parseOutingMeta, serializeOutingMeta } from "@/lib/outing-rsvp";
+import { isUserOutingSpl, parseOutingMeta, serializeOutingMeta } from "@/lib/outing-rsvp";
 
 export async function GET(
   _req: Request,
@@ -80,13 +80,9 @@ export async function PATCH(
   }
 
   const meta = parseOutingMeta(existing.notes);
-  const emailMatch = (meta.splEmails ?? []).some(
-    (e) => e.trim().toLowerCase() === auth.ctx.user.email.trim().toLowerCase()
-  );
   const canEdit =
     hasAnyRole(auth.ctx.roles, COMMITTEE_AND_UP) ||
-    meta.splUserIds.includes(auth.ctx.user.id) ||
-    emailMatch;
+    isUserOutingSpl(meta, auth.ctx.user);
   if (!canEdit) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }

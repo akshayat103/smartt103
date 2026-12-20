@@ -3,7 +3,9 @@ import { requireApiAuth } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ADMIN_ROLES, hasAnyRole } from "@/lib/rbac";
 import {
+  isUserOutingSpl,
   parseOutingMeta,
+  parseScoutLeaderNames,
   serializeOutingMeta,
   type PatrolGroup,
 } from "@/lib/outing-rsvp";
@@ -35,22 +37,20 @@ export async function GET(
     "troop_admin",
     "scoutmaster",
   ]);
-  const emailMatch = (meta.splEmails ?? []).some(
-    (e) => e.trim().toLowerCase() === auth.ctx.user.email.trim().toLowerCase()
-  );
-  const isSpl =
-    (!auth.ctx.user.view_as_role || auth.ctx.user.view_as_role === "scout_leader") &&
-    (meta.splUserIds.includes(auth.ctx.user.id) || emailMatch);
+  const isSpl = isUserOutingSpl(meta, auth.ctx.user);
   const canEditPatrols = isAdmin || isSpl;
 
   const { data: participants } = await admin
     .from("outing_participants")
     .select(
-      "id, participant_name, participant_type, patrol_name, role, rsvp_status, user:users(email)"
+      "id, user_id, participant_name, participant_type, patrol_name, role, rsvp_status, user:users(email)"
     )
     .eq("outing_id", outingId)
     .eq("rsvp_status", "confirmed")
     .order("participant_name", { ascending: true });
+
+  const splNames = parseScoutLeaderNames(meta.details?.scoutLeader);
+  const splEmailsNorm = (meta.splEmails ?? []).map((e) => e.trim().toLowerCase());
 
   const scouts = (participants ?? [])
     .filter((p) => p.participant_type === "scout")
@@ -67,18 +67,41 @@ export async function GET(
         }
       }
       const userObj = p.user as unknown as { email?: string } | null;
+      const email = scoutEmail || userObj?.email || "";
       return {
         id: p.id,
+        user_id: p.user_id as string | null,
         name: p.participant_name,
-        email: scoutEmail || userObj?.email || "",
+        email,
         patrol_name: p.patrol_name,
         leadership_interest: leadershipInterest,
       };
+    })
+    // Outing-level SPLs do not need to be assigned to any patrol
+    .filter((s) => {
+      const isSplById = Boolean(s.user_id && meta.splUserIds.includes(s.user_id));
+      const isSplByEmail = Boolean(
+        s.email && splEmailsNorm.includes(s.email.trim().toLowerCase())
+      );
+      const isSplByName = splNames.includes(s.name.trim().toLowerCase());
+      return !isSplById && !isSplByEmail && !isSplByName;
     });
 
+  const nonSplIds = new Set(scouts.map((s) => s.id));
+  const cleanedPatrols = (meta.patrols ?? []).map((p) => ({
+    ...p,
+    memberIds: p.memberIds.filter((id) => nonSplIds.has(id)),
+    patrolLeaderId:
+      p.patrolLeaderId && nonSplIds.has(p.patrolLeaderId) ? p.patrolLeaderId : null,
+    assistantPatrolLeaderId:
+      p.assistantPatrolLeaderId && nonSplIds.has(p.assistantPatrolLeaderId)
+        ? p.assistantPatrolLeaderId
+        : null,
+  }));
+
   return NextResponse.json({
-    scouts,
-    patrols: meta.patrols ?? [],
+    scouts: scouts.map(({ user_id: _uid, ...rest }) => rest),
+    patrols: cleanedPatrols,
     canEditPatrols,
     rsvpEnabled: meta.rsvpForm.enabled,
   });
@@ -110,12 +133,7 @@ export async function PATCH(
     "troop_admin",
     "scoutmaster",
   ]);
-  const emailMatch = (meta.splEmails ?? []).some(
-    (e) => e.trim().toLowerCase() === auth.ctx.user.email.trim().toLowerCase()
-  );
-  const isSpl =
-    (!auth.ctx.user.view_as_role || auth.ctx.user.view_as_role === "scout_leader") &&
-    (meta.splUserIds.includes(auth.ctx.user.id) || emailMatch);
+  const isSpl = isUserOutingSpl(meta, auth.ctx.user);
   if (!isAdmin && !isSpl) {
     return NextResponse.json(
       { error: "Forbidden: only SPL, Scoutmaster, or Admins can edit patrol assignments" },

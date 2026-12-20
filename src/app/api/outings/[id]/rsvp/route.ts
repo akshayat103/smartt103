@@ -2,15 +2,18 @@ import { NextResponse } from "next/server";
 import { requireApiAuth } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ADMIN_ROLES, hasAnyRole } from "@/lib/rbac";
-import { parseOutingMeta, serializeOutingMeta } from "@/lib/outing-rsvp";
+import { isUserOutingSpl, parseOutingMeta, serializeOutingMeta } from "@/lib/outing-rsvp";
 import { recordAuditLog } from "@/lib/audit";
 
 async function getOutingAndPermissions(
   outingId: string,
-  userId: string,
-  userEmail: string,
-  roles: string[],
-  viewAsRole?: string | null
+  user: {
+    id: string;
+    email: string;
+    full_name?: string | null;
+    view_as_role?: string | null;
+  },
+  roles: string[]
 ) {
   const admin = createAdminClient();
   const { data: outing, error } = await admin
@@ -26,11 +29,7 @@ async function getOutingAndPermissions(
     "troop_admin",
     "scoutmaster",
   ]);
-  const emailMatch = (meta.splEmails ?? []).some(
-    (e) => e.trim().toLowerCase() === userEmail.trim().toLowerCase()
-  );
-  const idMatch = meta.splUserIds.includes(userId);
-  const isSpl = (!viewAsRole || viewAsRole === "scout_leader") && (idMatch || emailMatch);
+  const isSpl = isUserOutingSpl(meta, user);
   return { admin, outing, meta, isAdmin, isSpl };
 }
 
@@ -44,10 +43,8 @@ export async function GET(
   const { id: outingId } = await context.params;
   const info = await getOutingAndPermissions(
     outingId,
-    auth.ctx.user.id,
-    auth.ctx.user.email,
-    auth.ctx.roles,
-    auth.ctx.user.view_as_role
+    auth.ctx.user,
+    auth.ctx.roles
   );
   if (!info) {
     return NextResponse.json({ error: "Outing not found" }, { status: 404 });
@@ -156,10 +153,8 @@ export async function PATCH(
   const { id: outingId } = await context.params;
   const info = await getOutingAndPermissions(
     outingId,
-    auth.ctx.user.id,
-    auth.ctx.user.email,
-    auth.ctx.roles,
-    auth.ctx.user.view_as_role
+    auth.ctx.user,
+    auth.ctx.roles
   );
   if (!info) {
     return NextResponse.json({ error: "Outing not found" }, { status: 404 });
@@ -239,10 +234,8 @@ export async function POST(
   const { id: outingId } = await context.params;
   const info = await getOutingAndPermissions(
     outingId,
-    auth.ctx.user.id,
-    auth.ctx.user.email,
-    auth.ctx.roles,
-    auth.ctx.user.view_as_role
+    auth.ctx.user,
+    auth.ctx.roles
   );
   if (!info) {
     return NextResponse.json({ error: "Outing not found" }, { status: 404 });

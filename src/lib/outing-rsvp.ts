@@ -573,3 +573,36 @@ export function serializeOutingMeta(meta: OutingMeta): string {
   });
   return `${(meta.plainNotes || "").trim()}${META_MARKER}${payload}${META_END}`;
 }
+
+export function parseScoutLeaderNames(scoutLeader?: string | null): string[] {
+  if (!scoutLeader) return [];
+  return scoutLeader
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter((s) => s.length > 0 && s !== "tbd");
+}
+
+export function isUserOutingSpl(
+  meta: OutingMeta,
+  user: {
+    id?: string | null;
+    email?: string | null;
+    full_name?: string | null;
+    view_as_role?: string | null;
+  }
+): boolean {
+  if (user.view_as_role && user.view_as_role !== "scout_leader") {
+    return false;
+  }
+  const idMatch = Boolean(user.id && meta.splUserIds.includes(user.id));
+  const normEmail = (user.email ?? "").trim().toLowerCase();
+  const emailMatch = Boolean(
+    normEmail &&
+      (meta.splEmails ?? []).some((e) => e.trim().toLowerCase() === normEmail)
+  );
+  const normName = (user.full_name ?? "").trim().toLowerCase();
+  const nameMatch = Boolean(
+    normName && parseScoutLeaderNames(meta.details?.scoutLeader).includes(normName)
+  );
+  return idMatch || emailMatch || nameMatch;
+}
