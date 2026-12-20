@@ -119,9 +119,27 @@ export const CAMPING_CHECKLIST_SECTIONS: ChecklistSection[] = [
   },
   {
     category: "Forms",
-    items: ["Medical Forms A, B"],
+    items: ["Medical Forms A, B", "Medical Form C"],
   },
 ];
+
+export const CHECKLIST_ITEM_LINKS: Record<
+  string,
+  { url: string; label: string; details: string }
+> = {
+  "Medical Forms A, B": {
+    url: "https://filestore.scouting.org/filestore/HealthSafety/pdf/680-001_AB.pdf",
+    label: "Download",
+    details:
+      "BSA Annual Health and Medical Record (Parts A & B) — required for all Scouting events and campouts.",
+  },
+  "Medical Form C": {
+    url: "https://scoutingevent.com/Download/251114289/OR/BSA_Medical_Form_Part_C.pdf",
+    label: "Download",
+    details:
+      "Part C is mandatory for any resident/summer camp or any Scouting event lasting more than 72 consecutive hours. Must be completed by certified and licensed physicians (MD, DO), nurse practitioners, or physician assistants.",
+  },
+};
 
 export interface OutingMeta {
   plainNotes: string;

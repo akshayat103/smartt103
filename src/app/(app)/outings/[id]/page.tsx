@@ -7,7 +7,11 @@ import { Badge } from "@/components/ui";
 import { OutingRsvpPanel } from "@/components/OutingRsvpPanel";
 import { OutingPatrolsPanel } from "@/components/OutingPatrolsPanel";
 import { LEADERSHIP_ROLES, hasAnyRole } from "@/lib/rbac";
-import { CAMPING_CHECKLIST_SECTIONS, type OutingDetails } from "@/lib/outing-rsvp";
+import {
+  CAMPING_CHECKLIST_SECTIONS,
+  CHECKLIST_ITEM_LINKS,
+  type OutingDetails,
+} from "@/lib/outing-rsvp";
 import type { InventoryItem, RoleName } from "@/lib/types";
 
 interface OutingDetail {
@@ -781,29 +785,44 @@ export default function OutingDetailPage() {
                   <div className="space-y-1.5">
                     {sec.items.map((itemLabel) => {
                       const checked = selectedChecklist.includes(itemLabel);
+                      const linkInfo = CHECKLIST_ITEM_LINKS[itemLabel];
                       return (
-                        <label
+                        <div
                           key={`${sec.category}-${itemLabel}`}
-                          className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer"
+                          className="flex items-start gap-2 text-xs text-slate-700"
+                          title={linkInfo?.details}
                         >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={(e) => {
-                              if (e.target.checked) {
-                                setSelectedChecklist((prev) =>
-                                  Array.from(new Set([...prev, itemLabel]))
-                                );
-                              } else {
-                                setSelectedChecklist((prev) =>
-                                  prev.filter((x) => x !== itemLabel)
-                                );
-                              }
-                            }}
-                            className="mt-0.5"
-                          />
-                          <span>{itemLabel}</span>
-                        </label>
+                          <label className="flex items-start gap-2 cursor-pointer flex-1">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  setSelectedChecklist((prev) =>
+                                    Array.from(new Set([...prev, itemLabel]))
+                                  );
+                                } else {
+                                  setSelectedChecklist((prev) =>
+                                    prev.filter((x) => x !== itemLabel)
+                                  );
+                                }
+                              }}
+                              className="mt-0.5"
+                            />
+                            <span>{itemLabel}</span>
+                          </label>
+                          {linkInfo && (
+                            <a
+                              href={linkInfo.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title={linkInfo.details}
+                              className="no-print shrink-0 font-medium text-emerald-700 hover:underline"
+                            >
+                              {linkInfo.label} ↗
+                            </a>
+                          )}
+                        </div>
                       );
                     })}
                   </div>
@@ -829,9 +848,28 @@ export default function OutingDetailPage() {
                     {sec.category}
                   </div>
                   <ul className="space-y-1 text-xs text-slate-700 list-disc pl-4">
-                    {chosen.map((itemLabel) => (
-                      <li key={`${sec.category}-${itemLabel}`}>{itemLabel}</li>
-                    ))}
+                    {chosen.map((itemLabel) => {
+                      const linkInfo = CHECKLIST_ITEM_LINKS[itemLabel];
+                      return (
+                        <li
+                          key={`${sec.category}-${itemLabel}`}
+                          title={linkInfo?.details}
+                        >
+                          <span>{itemLabel}</span>
+                          {linkInfo && (
+                            <a
+                              href={linkInfo.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title={linkInfo.details}
+                              className="no-print ml-1.5 font-medium text-emerald-700 hover:underline"
+                            >
+                              ({linkInfo.label} ↗)
+                            </a>
+                          )}
+                        </li>
+                      );
+                    })}
                   </ul>
                 </div>
               );
