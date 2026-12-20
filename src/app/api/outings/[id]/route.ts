@@ -3,6 +3,7 @@ import { requireApiAuth } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ADMIN_ROLES, COMMITTEE_AND_UP, hasAnyRole } from "@/lib/rbac";
 import { isUserOutingSpl, parseOutingMeta, serializeOutingMeta } from "@/lib/outing-rsvp";
+import { syncOutingNormalizedData } from "@/lib/outing-db-sync";
 
 export async function GET(
   _req: Request,
@@ -190,6 +191,10 @@ export async function PATCH(
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  if (metaChanged) {
+    await syncOutingNormalizedData(admin, id, meta);
   }
 
   return NextResponse.json({

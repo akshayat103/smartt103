@@ -9,6 +9,7 @@ import {
   serializeOutingMeta,
   type PatrolGroup,
 } from "@/lib/outing-rsvp";
+import { syncOutingPatrolsNormalized } from "@/lib/outing-db-sync";
 import { recordAuditLog } from "@/lib/audit";
 
 export async function GET(
@@ -182,6 +183,8 @@ export async function PATCH(
         .in("id", p.memberIds);
     }
   }
+
+  await syncOutingPatrolsNormalized(admin, outingId, patrols);
 
   await recordAuditLog({
     actorId: auth.ctx.user.id,

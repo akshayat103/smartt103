@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { outingSchema } from "@/lib/validation";
 import { ADMIN_ROLES, hasAnyRole } from "@/lib/rbac";
 import { parseOutingMeta, serializeOutingMeta, DEFAULT_RSVP_FIELDS } from "@/lib/outing-rsvp";
+import { syncOutingNormalizedData } from "@/lib/outing-db-sync";
 import { recordAuditLog } from "@/lib/audit";
 import type { RoleName } from "@/lib/types";
 
@@ -115,6 +116,8 @@ export async function POST(request: Request) {
       { status: 500 }
     );
   }
+
+  await syncOutingNormalizedData(admin, outing.id, parseOutingMeta(serializedNotes));
 
   await recordAuditLog({
     actorId: auth.ctx.user.id,

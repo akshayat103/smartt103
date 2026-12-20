@@ -3,6 +3,7 @@ import { requireApiAuth } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ADMIN_ROLES, hasAnyRole } from "@/lib/rbac";
 import { isUserOutingSpl, parseOutingMeta, serializeOutingMeta } from "@/lib/outing-rsvp";
+import { syncOutingNormalizedData } from "@/lib/outing-db-sync";
 import { recordAuditLog } from "@/lib/audit";
 
 async function getOutingAndPermissions(
@@ -209,6 +210,8 @@ export async function PATCH(
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
+
+  await syncOutingNormalizedData(admin, outingId, meta);
 
   await recordAuditLog({
     actorId: auth.ctx.user.id,
