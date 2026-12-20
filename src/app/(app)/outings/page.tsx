@@ -408,39 +408,6 @@ export default function OutingsPage() {
                 />
               </div>
             </div>
-            {isAdmin && splCandidates.length > 0 && (
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Assign Senior Patrol Leaders (SPLs)
-                </label>
-                <div className="max-h-36 overflow-y-auto rounded-lg border border-slate-300 p-2 space-y-1">
-                  {splCandidates.map((u) => {
-                    const checked = form.spl_user_ids.includes(u.id);
-                    return (
-                      <label
-                        key={u.id}
-                        className="flex items-center gap-2 text-xs text-slate-800 cursor-pointer"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={(e) =>
-                            setForm((prev) => ({
-                              ...prev,
-                              spl_user_ids: e.target.checked
-                                ? [...prev.spl_user_ids, u.id]
-                                : prev.spl_user_ids.filter((id) => id !== u.id),
-                            }))
-                          }
-                        />
-                        <span>{u.full_name}</span>
-                        <span className="text-slate-400">({u.email})</span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
             <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
               <input
                 type="checkbox"
