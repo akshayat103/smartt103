@@ -44,7 +44,7 @@ export async function GET(
   const { data: participants } = await admin
     .from("outing_participants")
     .select(
-      "id, user_id, participant_name, participant_type, patrol_name, role, rsvp_status, user:users(email)"
+      "id, user_id, participant_name, participant_type, patrol_name, role, rsvp_status, user:users!outing_participants_user_id_fkey(email)"
     )
     .eq("outing_id", outingId)
     .eq("rsvp_status", "confirmed")
