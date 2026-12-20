@@ -15,6 +15,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { Badge } from "@/components/ui";
+import { compressImageForUpload } from "@/lib/image-compress";
 import { OutingRsvpPanel } from "@/components/OutingRsvpPanel";
 import { OutingPatrolsPanel } from "@/components/OutingPatrolsPanel";
 import { LEADERSHIP_ROLES, hasAnyRole } from "@/lib/rbac";
@@ -296,8 +297,9 @@ export default function OutingDetailPage() {
 
     let photoUrl: string | null = null;
     if (returnPhoto) {
+      const optimizedPhoto = await compressImageForUpload(returnPhoto);
       const fd = new FormData();
-      fd.append("file", returnPhoto);
+      fd.append("file", optimizedPhoto);
       fd.append("bucket", "outing-attachments");
       const upRes = await fetch("/api/upload", { method: "POST", body: fd });
       const upData = await upRes.json();

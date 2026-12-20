@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { Upload, Check, X } from "lucide-react";
 import { Badge, PhotoModal, UserTag, type UserSummary } from "@/components/ui";
+import { compressImageForUpload } from "@/lib/image-compress";
 
 interface PurchaseSub {
   id: string;
@@ -76,8 +77,9 @@ export default function PurchasesDonationsPage() {
     const receipts = [];
 
     if (receiptFile) {
+      const optimizedReceipt = await compressImageForUpload(receiptFile);
       const fd = new FormData();
-      fd.append("file", receiptFile);
+      fd.append("file", optimizedReceipt);
       fd.append("bucket", "receipts");
       const upRes = await fetch("/api/upload", { method: "POST", body: fd });
       const upData = await upRes.json();

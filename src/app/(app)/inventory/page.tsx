@@ -11,6 +11,7 @@ import {
 } from "@/components/ui";
 import type { InventoryCategory, InventoryItem, RoleName } from "@/lib/types";
 import { hasAnyRole, hasPermission, LEADERSHIP_ROLES } from "@/lib/rbac";
+import { compressImageForUpload } from "@/lib/image-compress";
 import WishlistPage from "../wishlist/page";
 
 export default function InventoryPage() {
@@ -179,8 +180,9 @@ export default function InventoryPage() {
 
     let primaryPhotoUrl: string | null = null;
     if (itemPhotoFile) {
+      const optimizedPhoto = await compressImageForUpload(itemPhotoFile);
       const fd = new FormData();
-      fd.append("file", itemPhotoFile);
+      fd.append("file", optimizedPhoto);
       fd.append("bucket", "inventory-photos");
       const upRes = await fetch("/api/upload", { method: "POST", body: fd });
       const upData = await upRes.json();
