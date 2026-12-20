@@ -54,12 +54,14 @@ export async function GET(
   const { admin, meta, isAdmin, isSpl } = info;
   const canManageRsvp = isAdmin || isSpl;
 
-  const { data: myResponse } = await admin
+  const { data: myRows } = await admin
     .from("outing_participants")
     .select("*")
     .eq("outing_id", outingId)
     .eq("user_id", auth.ctx.user.id)
-    .maybeSingle();
+    .order("created_at", { ascending: true });
+
+  const myResponses = myRows ?? [];
 
   let responses: unknown[] = [];
   if (canManageRsvp) {
@@ -86,7 +88,8 @@ export async function GET(
     splUserIds: meta.splUserIds,
     canManageRsvp,
     isAdmin,
-    myResponse: myResponse ?? null,
+    myResponse: myResponses[0] ?? null,
+    myResponses,
     responses,
     splCandidates,
   });
@@ -203,15 +206,28 @@ export async function POST(
     submitted_at: new Date().toISOString(),
   });
 
-  const { data: existing } = await admin
+  const responseId = body.response_id ? String(body.response_id) : null;
+
+  const { data: userRows } = await admin
     .from("outing_participants")
     .select("id")
     .eq("outing_id", outingId)
-    .eq("user_id", auth.ctx.user.id)
-    .maybeSingle();
+    .eq("user_id", auth.ctx.user.id);
+
+  const existingList = userRows ?? [];
+  const targetRow = responseId
+    ? existingList.find((r) => r.id === responseId)
+    : null;
+
+  if (!targetRow && existingList.length >= 3) {
+    return NextResponse.json(
+      { error: "Maximum of 3 Scout RSVPs per parent account for an outing." },
+      { status: 400 }
+    );
+  }
 
   let saved;
-  if (existing) {
+  if (targetRow) {
     const { data, error } = await admin
       .from("outing_participants")
       .update({
@@ -221,7 +237,7 @@ export async function POST(
         rsvp_status: rsvpStatus,
         role: answersJson,
       })
-      .eq("id", existing.id)
+      .eq("id", targetRow.id)
       .select("*")
       .single();
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });

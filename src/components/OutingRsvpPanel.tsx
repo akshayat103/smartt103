@@ -79,6 +79,8 @@ export function OutingRsvpPanel({
   const [canManageRsvp, setCanManageRsvp] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [responses, setResponses] = useState<RsvpResponseRow[]>([]);
+  const [myResponses, setMyResponses] = useState<RsvpResponseRow[]>([]);
+  const [editingResponseId, setEditingResponseId] = useState<string | null>(null);
 
   // Member submission state
   const [participantType, setParticipantType] = useState<"scout" | "adult">("scout");
@@ -109,13 +111,17 @@ export function OutingRsvpPanel({
       setCanManageRsvp(Boolean(data.canManageRsvp));
       setIsAdmin(Boolean(data.isAdmin));
       setResponses(data.responses ?? []);
+      const mine: RsvpResponseRow[] = data.myResponses ?? (data.myResponse ? [data.myResponse] : []);
+      setMyResponses(mine);
 
-      if (data.myResponse) {
-        setParticipantType(data.myResponse.participant_type ?? "scout");
+      if (mine.length > 0 && !editingResponseId) {
+        const first = mine[0];
+        setEditingResponseId(first.id);
+        setParticipantType(first.participant_type ?? "scout");
         setRsvpStatus(
-          data.myResponse.rsvp_status === "declined" ? "declined" : "confirmed"
+          first.rsvp_status === "declined" ? "declined" : "confirmed"
         );
-        setAnswers(parseAnswers(data.myResponse.role));
+        setAnswers(parseAnswers(first.role));
       }
     }
     setLoading(false);
@@ -152,6 +158,7 @@ export function OutingRsvpPanel({
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
+        response_id: editingResponseId,
         participant_name: derivedName,
         participant_type: participantType,
         rsvp_status: rsvpStatus,
@@ -165,8 +172,52 @@ export function OutingRsvpPanel({
       setError(data.error || "Failed to submit RSVP");
       return;
     }
+    if (data.response?.id) {
+      setEditingResponseId(data.response.id);
+    }
     setNotice("Your RSVP response has been saved!");
     load();
+  }
+
+  function startEditScout(row: RsvpResponseRow) {
+    setError(null);
+    setNotice(null);
+    setEditingResponseId(row.id);
+    setParticipantType(row.participant_type ?? "scout");
+    setRsvpStatus(row.rsvp_status === "declined" ? "declined" : "confirmed");
+    setAnswers(parseAnswers(row.role));
+    setCurrentStep(0);
+  }
+
+  function startAnotherScout() {
+    if (myResponses.length >= 3) return;
+    setError(null);
+    setNotice(null);
+    setEditingResponseId(null);
+    setParticipantType("scout");
+    setRsvpStatus("confirmed");
+
+    // Pre-fill shared parent, vehicle, emergency & permission fields from first RSVP
+    const base = myResponses[0] ? parseAnswers(myResponses[0].role) : {};
+    const sharedKeys = [
+      "parents_email",
+      "adult_name",
+      "adult_phone",
+      "attending_driving_choice",
+      "seat_belts",
+      "vehicle_make_model_year",
+      "emergency_contact_name",
+      "emergency_contact_number",
+      "medical_insurance_company",
+      "alternate_pickup",
+      "parent_signature_name",
+    ];
+    const prefilled: Record<string, string> = {};
+    for (const k of sharedKeys) {
+      if (base[k]) prefilled[k] = base[k];
+    }
+    setAnswers(prefilled);
+    setCurrentStep(0);
   }
 
   async function saveManageSettings(
@@ -380,9 +431,61 @@ export function OutingRsvpPanel({
     }
 
     return (
+      <div className="mx-auto w-full max-w-3xl space-y-4">
+        {myResponses.length > 0 && (
+          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="text-sm font-bold text-slate-900">
+                  My Family&apos;s RSVPs ({myResponses.length} / 3)
+                </h4>
+                <p className="text-xs text-slate-500">
+                  Select a Scout to edit their RSVP, or register another Scout (up to 3 total).
+                </p>
+              </div>
+              {myResponses.length < 3 && (
+                <button
+                  type="button"
+                  onClick={startAnotherScout}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Register Another Scout
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {myResponses.map((row, idx) => {
+                const isSelected = editingResponseId === row.id;
+                return (
+                  <button
+                    key={row.id}
+                    type="button"
+                    onClick={() => startEditScout(row)}
+                    className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                      isSelected
+                        ? "border-emerald-600 bg-emerald-50 text-emerald-900"
+                        : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    <span>
+                      Scout #{idx + 1}: {row.participant_name}
+                    </span>
+                    <Badge variant="green">Saved</Badge>
+                  </button>
+                );
+              })}
+              {editingResponseId === null && (
+                <span className="inline-flex items-center rounded-lg border border-dashed border-emerald-500 bg-emerald-50/50 px-3 py-1.5 text-xs font-semibold text-emerald-800">
+                  New Scout #{myResponses.length + 1} (Draft)
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+
       <form
         onSubmit={handleSubmitRsvp}
-        className="mx-auto w-full max-w-3xl rounded-xl border border-slate-200 bg-white p-6 shadow-xs space-y-5"
+        className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs space-y-5"
       >
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
@@ -539,6 +642,7 @@ export function OutingRsvpPanel({
           )}
         </div>
       </form>
+      </div>
     );
   }
 
