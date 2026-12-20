@@ -49,8 +49,21 @@ export async function GET(
     .eq("rsvp_status", "confirmed")
     .order("participant_name", { ascending: true });
 
-  const splNames = parseScoutLeaderNames(meta.details?.scoutLeader);
-  const splEmailsNorm = (meta.splEmails ?? []).map((e) => e.trim().toLowerCase());
+  const splNames = new Set(parseScoutLeaderNames(meta.details?.scoutLeader));
+  const splEmailsNorm = new Set(
+    (meta.splEmails ?? []).map((e) => e.trim().toLowerCase()).filter(Boolean)
+  );
+
+  if (meta.splUserIds.length > 0) {
+    const { data: splUserRows } = await admin
+      .from("users")
+      .select("id, email, full_name")
+      .in("id", meta.splUserIds);
+    for (const u of splUserRows ?? []) {
+      if (u.email) splEmailsNorm.add(u.email.trim().toLowerCase());
+      if (u.full_name) splNames.add(u.full_name.trim().toLowerCase());
+    }
+  }
 
   const scouts = (participants ?? [])
     .filter((p) => p.participant_type === "scout")
@@ -70,21 +83,21 @@ export async function GET(
       const email = scoutEmail || userObj?.email || "";
       return {
         id: p.id,
-        user_id: p.user_id as string | null,
         name: p.participant_name,
         email,
         patrol_name: p.patrol_name,
         leadership_interest: leadershipInterest,
       };
     })
-    // Outing-level SPLs do not need to be assigned to any patrol
+    // Outing-level SPLs do not need to be assigned to any patrol.
+    // Match by the scout's own name or email (not registering parent's user_id)
+    // so siblings/scouts registered by the same parent are not excluded.
     .filter((s) => {
-      const isSplById = Boolean(s.user_id && meta.splUserIds.includes(s.user_id));
       const isSplByEmail = Boolean(
-        s.email && splEmailsNorm.includes(s.email.trim().toLowerCase())
+        s.email && splEmailsNorm.has(s.email.trim().toLowerCase())
       );
-      const isSplByName = splNames.includes(s.name.trim().toLowerCase());
-      return !isSplById && !isSplByEmail && !isSplByName;
+      const isSplByName = splNames.has(s.name.trim().toLowerCase());
+      return !isSplByEmail && !isSplByName;
     });
 
   const nonSplIds = new Set(scouts.map((s) => s.id));
@@ -100,7 +113,7 @@ export async function GET(
   }));
 
   return NextResponse.json({
-    scouts: scouts.map(({ user_id: _uid, ...rest }) => rest),
+    scouts,
     patrols: cleanedPatrols,
     canEditPatrols,
     rsvpEnabled: meta.rsvpForm.enabled,
