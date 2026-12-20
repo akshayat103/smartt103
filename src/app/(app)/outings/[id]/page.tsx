@@ -622,8 +622,20 @@ export default function OutingDetailPage() {
                                     }`
                                   : "—"}
                               </td>
-                              <td className="px-4 py-3 text-xs text-slate-500">
-                                {s.user?.full_name || ans.parent_signature_name || "—"}
+                              <td
+                                className="px-4 py-3 text-xs text-slate-500"
+                                title={`Parent: ${
+                                  ans.parent_signature_name || s.user?.full_name || "—"
+                                } (${ans.parents_email || s.user?.email || "no email"})`}
+                              >
+                                <div className="font-medium text-slate-700">
+                                  {ans.parent_signature_name || s.user?.full_name || "—"}
+                                </div>
+                                {(ans.parents_email || s.user?.email) && (
+                                  <div className="text-[11px] text-slate-400">
+                                    {ans.parents_email || s.user?.email}
+                                  </div>
+                                )}
                               </td>
                             </tr>
                           );
