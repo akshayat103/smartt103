@@ -54,6 +54,7 @@ export async function GET(
       details: meta.details,
       rsvp_enabled: meta.rsvpForm.enabled,
       spl_user_ids: meta.splUserIds,
+      selected_checklist_items: meta.selectedChecklistItems ?? [],
     },
   });
 }
@@ -79,11 +80,21 @@ export async function PATCH(
   }
 
   const meta = parseOutingMeta(existing.notes);
+  const emailMatch = (meta.splEmails ?? []).some(
+    (e) => e.trim().toLowerCase() === auth.ctx.user.email.trim().toLowerCase()
+  );
   const canEdit =
     hasAnyRole(auth.ctx.roles, COMMITTEE_AND_UP) ||
-    meta.splUserIds.includes(auth.ctx.user.id);
+    meta.splUserIds.includes(auth.ctx.user.id) ||
+    emailMatch;
   if (!canEdit) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  if (Array.isArray(body.selected_checklist_items)) {
+    meta.selectedChecklistItems = body.selected_checklist_items.map((x: unknown) =>
+      String(x)
+    );
   }
 
   const allowed: Record<string, unknown> = {};

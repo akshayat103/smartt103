@@ -48,6 +48,81 @@ export interface EventLeaderAccess {
   createdAt: string;
 }
 
+export interface ChecklistSection {
+  category: string;
+  items: string[];
+}
+
+export const CAMPING_CHECKLIST_SECTIONS: ChecklistSection[] = [
+  {
+    category: "Personal Gear",
+    items: [
+      "Backpacking Backpack",
+      "Sleeping bag (weather-appropriate)",
+      "Sleeping pad (for comfort & warmth)",
+      "Pillow (small camping pillow or stuff sack with clothes)",
+      "Refillable water bottle",
+      "Small daypack for a backpack that doesn't weigh 5 tons",
+      "Flashlight or headlamp (you may need extra batteries)",
+      "Personal medications (if needed)",
+      "Sunscreen",
+      "Scoutbook (Bring this to every campout)",
+      "Anything you need if you are doing merit badges",
+    ],
+  },
+  {
+    category: "Clothing",
+    items: [
+      "Class B Scout uniform",
+      "Class A Scout uniform",
+      "Underwear (extra pair just in case)",
+      "Socks (extra pair!)",
+      "Sleeping Clothes",
+      "Jacket or hoodie",
+      "Hat",
+      "Umbrella",
+      "Sturdy closed-toe shoes (hiking shoes recommended)",
+      "Camp shoes (any sort of comfy slippers)",
+      "Clothes appropriate for the weather",
+    ],
+  },
+  {
+    category: "Toiletries",
+    items: [
+      "Toothbrush & toothpaste",
+      "Sunscreen (toiletry bag)",
+      "Bug spray (optional)",
+      "Hand sanitizer",
+      "1st aid kit",
+    ],
+  },
+  {
+    category: "Eating Gear",
+    items: [
+      "Mess kit (plate/bowl/cup)",
+      "Utensils (fork, spoon, knife)",
+      "Plate / bowl / cup",
+    ],
+  },
+  {
+    category: "Optional but Helpful",
+    items: [
+      "Pocketknife (If you have Totin Chit)",
+      "Watch (Time is more useful than you think)",
+      "Extra plastic bag (for dirty clothes)",
+      "Book or quiet activity (cards/board games are really good)",
+      "Fan (actually VERY helpful)",
+      "Hammock",
+      "Some shade",
+      "Chair",
+    ],
+  },
+  {
+    category: "Forms",
+    items: ["Medical Forms A, B"],
+  },
+];
+
 export interface OutingMeta {
   plainNotes: string;
   splUserIds: string[];
@@ -57,6 +132,7 @@ export interface OutingMeta {
   archived?: boolean;
   patrols?: PatrolGroup[];
   eventLeaders?: EventLeaderAccess[];
+  selectedChecklistItems?: string[];
 }
 
 const LEADER_WORDS = [
@@ -457,6 +533,9 @@ export function parseOutingMeta(rawNotes?: string | null): OutingMeta {
       archived: Boolean(parsed.archived),
       patrols: Array.isArray(parsed.patrols) ? parsed.patrols : [],
       eventLeaders: Array.isArray(parsed.eventLeaders) ? parsed.eventLeaders : [],
+      selectedChecklistItems: Array.isArray(parsed.selectedChecklistItems)
+        ? parsed.selectedChecklistItems
+        : [],
     };
   } catch {
     return defaultMeta;
@@ -472,6 +551,7 @@ export function serializeOutingMeta(meta: OutingMeta): string {
     archived: Boolean(meta.archived),
     patrols: meta.patrols ?? [],
     eventLeaders: meta.eventLeaders ?? [],
+    selectedChecklistItems: meta.selectedChecklistItems ?? [],
   });
   return `${(meta.plainNotes || "").trim()}${META_MARKER}${payload}${META_END}`;
 }

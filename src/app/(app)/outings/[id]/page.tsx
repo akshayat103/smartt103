@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui";
 import { OutingRsvpPanel } from "@/components/OutingRsvpPanel";
 import { OutingPatrolsPanel } from "@/components/OutingPatrolsPanel";
 import { LEADERSHIP_ROLES, hasAnyRole } from "@/lib/rbac";
-import type { OutingDetails } from "@/lib/outing-rsvp";
+import { CAMPING_CHECKLIST_SECTIONS, type OutingDetails } from "@/lib/outing-rsvp";
 import type { InventoryItem, RoleName } from "@/lib/types";
 
 interface OutingDetail {
@@ -21,6 +21,7 @@ interface OutingDetail {
   status: string;
   rsvp_enabled?: boolean;
   details?: OutingDetails;
+  selected_checklist_items?: string[];
   participants?: Array<{
     id: string;
     participant_name: string;
@@ -64,6 +65,8 @@ export default function OutingDetailPage() {
   const [canManageEquipment, setCanManageEquipment] = useState(false);
   const [scoutLeaderOptions, setScoutLeaderOptions] = useState<string[]>([]);
   const [adultLeaderOptions, setAdultLeaderOptions] = useState<string[]>([]);
+  const [selectedChecklist, setSelectedChecklist] = useState<string[]>([]);
+  const [savingChecklist, setSavingChecklist] = useState(false);
   const [outing, setOuting] = useState<OutingDetail | null>(null);
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -107,6 +110,7 @@ export default function OutingDetailPage() {
       fetch("/api/settings").then((r) => r.json()),
     ]);
     setOuting(oRes.outing ?? null);
+    setSelectedChecklist(oRes.outing?.selected_checklist_items ?? []);
     setCanManageRsvp(Boolean(rsvpRes.canManageRsvp));
     setIsOutingAdmin(Boolean(rsvpRes.isAdmin));
 
@@ -269,6 +273,23 @@ export default function OutingDetailPage() {
       summary: outing.details?.summary ?? outing.description ?? "",
     });
     setShowEditDetails(true);
+  }
+
+  async function handleSaveChecklist() {
+    setSavingChecklist(true);
+    setError(null);
+    const res = await fetch(`/api/outings/${outingId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ selected_checklist_items: selectedChecklist }),
+    });
+    const data = await res.json();
+    setSavingChecklist(false);
+    if (!res.ok) {
+      setError(data.error || "Failed to save checklist");
+      return;
+    }
+    load();
   }
 
   async function handleSaveDetails(e: React.FormEvent) {
@@ -701,6 +722,123 @@ export default function OutingDetailPage() {
         <OutingRsvpPanel outingId={outingId} mode="manage" />
       ) : (
         <>
+      {/* Camping Packing Checklist */}
+      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="font-semibold text-slate-900">
+              Camping Packing Checklist ({selectedChecklist.length} selected)
+            </h3>
+            <p className="text-xs text-slate-500">
+              {canManageRsvp || canManageEquipment
+                ? "Leaders and the assigned SPL can pick what Scouts should bring for this event. Selected items are shown read-only to all Scouts."
+                : "Read-only packing checklist selected by your Troop Leaders / SPL for this event."}
+            </p>
+          </div>
+          {(canManageRsvp || canManageEquipment) && (
+            <button
+              type="button"
+              onClick={handleSaveChecklist}
+              disabled={savingChecklist}
+              className="no-print rounded-lg bg-emerald-700 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+            >
+              {savingChecklist ? "Saving..." : "Save Packing Checklist"}
+            </button>
+          )}
+        </div>
+
+        {canManageRsvp || canManageEquipment ? (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {CAMPING_CHECKLIST_SECTIONS.map((sec) => {
+              const allInSec = sec.items.every((it) => selectedChecklist.includes(it));
+              return (
+                <div
+                  key={sec.category}
+                  className="rounded-lg border border-slate-200 bg-slate-50/50 p-3.5 space-y-2"
+                >
+                  <div className="flex items-center justify-between border-b border-slate-200 pb-1.5">
+                    <span className="text-xs font-bold uppercase tracking-wide text-slate-800">
+                      {sec.category}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (allInSec) {
+                          setSelectedChecklist((prev) =>
+                            prev.filter((x) => !sec.items.includes(x))
+                          );
+                        } else {
+                          setSelectedChecklist((prev) =>
+                            Array.from(new Set([...prev, ...sec.items]))
+                          );
+                        }
+                      }}
+                      className="no-print text-[11px] font-medium text-emerald-700 hover:underline"
+                    >
+                      {allInSec ? "Clear" : "Select all"}
+                    </button>
+                  </div>
+                  <div className="space-y-1.5">
+                    {sec.items.map((itemLabel) => {
+                      const checked = selectedChecklist.includes(itemLabel);
+                      return (
+                        <label
+                          key={`${sec.category}-${itemLabel}`}
+                          className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setSelectedChecklist((prev) =>
+                                  Array.from(new Set([...prev, itemLabel]))
+                                );
+                              } else {
+                                setSelectedChecklist((prev) =>
+                                  prev.filter((x) => x !== itemLabel)
+                                );
+                              }
+                            }}
+                            className="mt-0.5"
+                          />
+                          <span>{itemLabel}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : selectedChecklist.length === 0 ? (
+          <p className="text-sm text-slate-500">
+            Leaders / SPL have not selected packing checklist items for this event yet.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {CAMPING_CHECKLIST_SECTIONS.map((sec) => {
+              const chosen = sec.items.filter((it) => selectedChecklist.includes(it));
+              if (chosen.length === 0) return null;
+              return (
+                <div
+                  key={sec.category}
+                  className="rounded-lg border border-slate-200 bg-slate-50/50 p-3.5 space-y-2"
+                >
+                  <div className="border-b border-slate-200 pb-1.5 text-xs font-bold uppercase tracking-wide text-slate-800">
+                    {sec.category}
+                  </div>
+                  <ul className="space-y-1 text-xs text-slate-700 list-disc pl-4">
+                    {chosen.map((itemLabel) => (
+                      <li key={`${sec.category}-${itemLabel}`}>{itemLabel}</li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
       {/* Assign Equipment Form */}
       {canManageEquipment && (
