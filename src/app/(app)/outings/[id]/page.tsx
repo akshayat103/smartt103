@@ -419,7 +419,7 @@ export default function OutingDetailPage() {
             <ClipboardCheck className="h-4 w-4" />
             RSVP Now
           </button>
-          {isOutingAdmin && (
+          {canManageRsvp && (
             <button
               type="button"
               onClick={openEditDetails}
