@@ -103,14 +103,14 @@ CREATE POLICY parent_scout_links_select ON public.parent_scout_links
 DROP POLICY IF EXISTS outing_leaders_select ON public.outing_leaders;
 CREATE POLICY outing_leaders_select ON public.outing_leaders
   FOR SELECT TO authenticated
-  USING (public.has_permission('outings.view'));
+  USING (public.is_active_user());
 
 DROP POLICY IF EXISTS outing_patrols_select ON public.outing_patrols;
 CREATE POLICY outing_patrols_select ON public.outing_patrols
   FOR SELECT TO authenticated
-  USING (public.has_permission('outings.view'));
+  USING (public.is_active_user());
 
 DROP POLICY IF EXISTS outing_patrol_members_select ON public.outing_patrol_members;
 CREATE POLICY outing_patrol_members_select ON public.outing_patrol_members
   FOR SELECT TO authenticated
-  USING (public.has_permission('outings.view'));
+  USING (public.is_active_user());
