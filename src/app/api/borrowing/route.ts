@@ -1,9 +1,14 @@
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { requireApiAuth } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { borrowingRequestSchema } from "@/lib/validation";
-import { hasAnyRole, LEADERSHIP_ROLES } from "@/lib/rbac";
+import { hasAnyRole, hasPermission, LEADERSHIP_ROLES } from "@/lib/rbac";
 import { recordAuditLog } from "@/lib/audit";
+import {
+  EVENT_LEADER_COOKIE,
+  verifyEventLeaderToken,
+} from "@/lib/event-leader-auth";
 
 export async function GET() {
   const auth = await requireApiAuth();
@@ -15,7 +20,7 @@ export async function GET() {
   let reqQuery = admin
     .from("borrowing_requests")
     .select(
-      "*, requester:users!borrowing_requests_requester_id_fkey(id, full_name, email), item:inventory_items(id, name, available_quantity)"
+      "*, requester:users!borrowing_requests_requester_id_fkey(id, full_name, email, dashboard_preferences), item:inventory_items(id, name, available_quantity)"
     )
     .order("created_at", { ascending: false });
 
@@ -43,8 +48,26 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const auth = await requireApiAuth({ permission: "borrowing.request" });
+  const auth = await requireApiAuth();
   if (auth.error) return auth.error;
+
+  const cookieStore = await cookies();
+  const leaderSession = verifyEventLeaderToken(
+    cookieStore.get(EVENT_LEADER_COOKIE)?.value
+  );
+  const canRequest =
+    hasPermission(auth.ctx.roles, "borrowing.request") ||
+    Boolean(leaderSession);
+
+  if (!canRequest) {
+    return NextResponse.json(
+      {
+        error:
+          "Forbidden: Scouts must log into an Event Leader account assigned by the Quartermaster to request gear.",
+      },
+      { status: 403 }
+    );
+  }
 
   const body = await request.json();
   const parsed = borrowingRequestSchema.safeParse(body);

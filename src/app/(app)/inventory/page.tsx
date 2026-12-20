@@ -98,8 +98,10 @@ export default function InventoryPage() {
     setItems(itemsRes.items ?? []);
     setCategories(catsRes.categories ?? []);
     const roles: RoleName[] = meRes.user?.roles ?? [];
-    setCanRequestGear(hasPermission(roles, "borrowing.request"));
-    setIsLeadership(hasAnyRole(roles, LEADERSHIP_ROLES));
+    const isQmOnly =
+      roles.includes("quartermaster") &&
+      !roles.some((r) => ["super_admin", "troop_admin", "scoutmaster"].includes(r));
+    setCanRequestGear(hasPermission(roles, "borrowing.request") && !isQmOnly);
     setCanViewSpending(roles.length > 0 && !roles.every((r) => r === "scout"));
     setLoading(false);
   }, [search, categoryId, condition]);
@@ -447,46 +449,24 @@ export default function InventoryPage() {
                       >
                         History ({item.units?.length ?? 0})
                       </button>
-                      {isLeadership && item.available_quantity > 0 ? (
+                      {canRequestGear && item.available_quantity > 0 && (
                         <button
                           type="button"
                           onClick={() => {
-                            setLendTarget(item);
-                            setLendForm({
-                              borrower_name: "",
+                            setRequestTarget(item);
+                            setRequestForm({
                               quantity: 1,
                               checkout_date: new Date().toISOString().slice(0, 10),
                               expected_return_date: new Date(Date.now() + 7 * 86400000)
                                 .toISOString()
                                 .slice(0, 10),
-                              notes: "",
+                              purpose: "",
                             });
                           }}
-                          className="inline-flex items-center gap-1 rounded bg-emerald-700 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-800"
+                          className="inline-flex items-center gap-1 rounded bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
                         >
-                          <HandHelping className="h-3 w-3" /> Lend
+                          <HandHelping className="h-3 w-3" /> Request
                         </button>
-                      ) : (
-                        canRequestGear &&
-                        item.available_quantity > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setRequestTarget(item);
-                              setRequestForm({
-                                quantity: 1,
-                                checkout_date: new Date().toISOString().slice(0, 10),
-                                expected_return_date: new Date(Date.now() + 7 * 86400000)
-                                  .toISOString()
-                                  .slice(0, 10),
-                                purpose: "",
-                              });
-                            }}
-                            className="inline-flex items-center gap-1 rounded bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
-                          >
-                            <HandHelping className="h-3 w-3" /> Request
-                          </button>
-                        )
                       )}
                     </div>
                   </td>

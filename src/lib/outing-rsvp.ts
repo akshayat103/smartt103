@@ -40,6 +40,14 @@ export interface PatrolGroup {
   memberIds: string[];
 }
 
+export interface EventLeaderAccess {
+  id: string;
+  name: string;
+  roleLabel: string;
+  encryptedPassword: string;
+  createdAt: string;
+}
+
 export interface OutingMeta {
   plainNotes: string;
   splUserIds: string[];
@@ -47,6 +55,37 @@ export interface OutingMeta {
   details: OutingDetails;
   archived?: boolean;
   patrols?: PatrolGroup[];
+  eventLeaders?: EventLeaderAccess[];
+}
+
+const LEADER_WORDS = [
+  "camp",
+  "tent",
+  "trail",
+  "hike",
+  "pine",
+  "peak",
+  "scout",
+  "badge",
+  "ridge",
+  "river",
+  "forest",
+  "summit",
+  "canyon",
+  "timber",
+  "meadow",
+  "compass",
+  "lantern",
+  "boulder",
+];
+
+/**
+ * Generates a 6-10 character password ending with 2 numeric digits (e.g. "trail42").
+ */
+export function generateEventLeaderPassword(): string {
+  const word = LEADER_WORDS[Math.floor(Math.random() * LEADER_WORDS.length)];
+  const digits = String(Math.floor(10 + Math.random() * 90)); // 10..99
+  return `${word}${digits}`;
 }
 
 export const DEFAULT_RSVP_FIELDS: RsvpField[] = [
@@ -415,6 +454,7 @@ export function parseOutingMeta(rawNotes?: string | null): OutingMeta {
       },
       archived: Boolean(parsed.archived),
       patrols: Array.isArray(parsed.patrols) ? parsed.patrols : [],
+      eventLeaders: Array.isArray(parsed.eventLeaders) ? parsed.eventLeaders : [],
     };
   } catch {
     return defaultMeta;
@@ -428,6 +468,7 @@ export function serializeOutingMeta(meta: OutingMeta): string {
     details: meta.details,
     archived: Boolean(meta.archived),
     patrols: meta.patrols ?? [],
+    eventLeaders: meta.eventLeaders ?? [],
   });
   return `${(meta.plainNotes || "").trim()}${META_MARKER}${payload}${META_END}`;
 }

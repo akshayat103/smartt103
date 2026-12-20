@@ -37,10 +37,26 @@ export default function WishlistPage() {
     priority: "medium",
   });
 
+  const [canManageWishlist, setCanManageWishlist] = useState(false);
+  const [canCommitWishlist, setCanCommitWishlist] = useState(false);
+
   async function load() {
     setLoading(true);
-    const res = await fetch("/api/wishlist");
+    const [res, meRes] = await Promise.all([
+      fetch("/api/wishlist"),
+      fetch("/api/settings"),
+    ]);
     const data = await res.json();
+    const meData = await meRes.json();
+    const roles = meData.user?.roles ?? [];
+    setCanManageWishlist(
+      roles.some((r: string) =>
+        ["super_admin", "troop_admin", "scoutmaster", "quartermaster", "committee_member"].includes(r)
+      )
+    );
+    setCanCommitWishlist(
+      roles.some((r: string) => r !== "scout")
+    );
     setItems(data.items ?? []);
     setLoading(false);
   }
@@ -94,14 +110,16 @@ export default function WishlistPage() {
             View needed equipment and commit to purchasing items to avoid duplicates.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowAdd(true)}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-800"
-        >
-          <Plus className="h-4 w-4" />
-          Add Wishlist Item
-        </button>
+        {canManageWishlist && (
+          <button
+            type="button"
+            onClick={() => setShowAdd(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-800"
+          >
+            <Plus className="h-4 w-4" />
+            Add Wishlist Item
+          </button>
+        )}
       </div>
 
       {error && <div className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
@@ -203,7 +221,7 @@ export default function WishlistPage() {
                             <span />
                           )}
 
-                          {remaining > 0 ? (
+                          {remaining > 0 && canCommitWishlist ? (
                             <button
                               type="button"
                               onClick={() => handleCommit(w.id)}
@@ -212,9 +230,13 @@ export default function WishlistPage() {
                               <HeartHandshake className="h-3.5 w-3.5" />
                               Commit to Buy (1)
                             </button>
-                          ) : (
+                          ) : remaining === 0 ? (
                             <span className="text-xs font-medium text-emerald-700">
                               Fully committed
+                            </span>
+                          ) : (
+                            <span className="text-xs text-slate-500">
+                              {remaining} needed
                             </span>
                           )}
                         </div>

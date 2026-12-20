@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { Send, Bot, RefreshCw, ExternalLink, Plus, Trash2 } from "lucide-react";
+import { ConfirmModal } from "@/components/ui";
 import type { Citation } from "@/lib/types";
 
 interface ChatMessage {
@@ -31,6 +32,7 @@ export default function AssistantPage() {
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<ChatSession | null>(null);
   const [error, setError] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
@@ -161,7 +163,7 @@ export default function AssistantPage() {
               </button>
               <button
                 type="button"
-                onClick={() => handleDeleteSession(s.id)}
+                onClick={() => setDeleteTarget(s)}
                 className="opacity-0 group-hover:opacity-100 rounded p-1 text-slate-400 hover:text-rose-600 transition-opacity"
                 title="Delete chat"
               >
@@ -282,6 +284,22 @@ export default function AssistantPage() {
           </button>
         </form>
       </div>
+
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        danger
+        title="Delete Chat?"
+        message={`Are you sure you want to permanently delete "${deleteTarget?.title ?? "this chat"}"? All messages in this conversation will be lost and cannot be recovered.`}
+        confirmLabel="Delete Chat"
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => {
+          if (deleteTarget) {
+            const id = deleteTarget.id;
+            setDeleteTarget(null);
+            handleDeleteSession(id);
+          }
+        }}
+      />
     </div>
   );
 }
