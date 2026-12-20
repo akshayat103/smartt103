@@ -3,6 +3,7 @@ import { requireApiAuth } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { LEADERSHIP_ROLES } from "@/lib/rbac";
 import { recordAuditLog } from "@/lib/audit";
+import { syncTransactionOutingAndPhoto } from "@/lib/outing-db-sync";
 
 export async function POST(
   request: Request,
@@ -78,6 +79,14 @@ export async function POST(
         .single();
 
       if (oi?.item_id) {
+        await syncTransactionOutingAndPhoto(
+          admin,
+          oi.item_id,
+          oi.unit_id ?? null,
+          outingId,
+          body.photo_url ? String(body.photo_url) : null
+        );
+
         const photos = body.photo_url ? [String(body.photo_url)] : [];
         await admin.from("equipment_inspections").insert({
           item_id: oi.item_id,

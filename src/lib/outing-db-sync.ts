@@ -175,3 +175,85 @@ export async function syncOutingPatrolsNormalized(
     // Migration may not be applied yet; ignore
   }
 }
+
+export async function syncParticipantNormalizedData(
+  admin: SupabaseClient,
+  participantId: string,
+  registeredByUserId: string,
+  participantType: "scout" | "adult",
+  answers: Record<string, unknown>
+): Promise<void> {
+  try {
+    const rawEmail = String(
+      answers?.scout_email || answers?.parents_email || ""
+    )
+      .trim()
+      .toLowerCase();
+
+    await admin
+      .from("outing_participants")
+      .update({
+        registered_by_user_id: registeredByUserId,
+        participant_email: rawEmail || null,
+        rsvp_answers: answers ?? {},
+      })
+      .eq("id", participantId);
+
+    if (participantType === "scout" && rawEmail) {
+      const { data: scoutUser } = await admin
+        .from("users")
+        .select("id")
+        .ilike("email", rawEmail)
+        .maybeSingle();
+
+      if (scoutUser?.id && scoutUser.id !== registeredByUserId) {
+        await admin
+          .from("parent_scout_links")
+          .upsert(
+            {
+              parent_user_id: registeredByUserId,
+              scout_user_id: scoutUser.id,
+              relationship: "parent",
+            },
+            { onConflict: "parent_user_id,scout_user_id" }
+          );
+      }
+    }
+  } catch {
+    // Migration may not be applied yet; ignore
+  }
+}
+
+export async function syncTransactionOutingAndPhoto(
+  admin: SupabaseClient,
+  itemId: string,
+  unitId: string | null,
+  outingId: string,
+  photoUrl?: string | null
+): Promise<void> {
+  try {
+    let query = admin
+      .from("inventory_transactions")
+      .select("id")
+      .eq("item_id", itemId)
+      .order("created_at", { ascending: false })
+      .limit(1);
+
+    if (unitId) {
+      query = query.eq("unit_id", unitId);
+    }
+
+    const { data: latestTx } = await query.maybeSingle();
+    if (latestTx?.id) {
+      await admin
+        .from("inventory_transactions")
+        .update({
+          outing_id: outingId,
+          ...(photoUrl ? { photo_url: photoUrl } : {}),
+        })
+        .eq("id", latestTx.id);
+    }
+  } catch {
+    // Migration may not be applied yet; ignore
+  }
+}

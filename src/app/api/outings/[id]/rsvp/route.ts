@@ -3,7 +3,10 @@ import { requireApiAuth } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ADMIN_ROLES, hasAnyRole } from "@/lib/rbac";
 import { isUserOutingSpl, parseOutingMeta, serializeOutingMeta } from "@/lib/outing-rsvp";
-import { syncOutingNormalizedData } from "@/lib/outing-db-sync";
+import {
+  syncOutingNormalizedData,
+  syncParticipantNormalizedData,
+} from "@/lib/outing-db-sync";
 import { recordAuditLog } from "@/lib/audit";
 
 async function getOutingAndPermissions(
@@ -318,6 +321,16 @@ export async function POST(
       .single();
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     saved = data;
+  }
+
+  if (saved?.id) {
+    await syncParticipantNormalizedData(
+      admin,
+      saved.id,
+      auth.ctx.user.id,
+      participantType,
+      (body.answers ?? {}) as Record<string, unknown>
+    );
   }
 
   await recordAuditLog({
