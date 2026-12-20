@@ -18,7 +18,7 @@ export async function GET(
     .select(
       `*,
       organizer:users!outings_organizer_id_fkey(id, full_name, email),
-      participants:outing_participants(*),
+      participants:outing_participants(*, user:users(id, full_name, email)),
       equipment:outing_inventory(
         *,
         item:inventory_items(id, name, brand, model, quantity_owned, available_quantity, storage_location),

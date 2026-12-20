@@ -22,6 +22,15 @@ interface OutingDetail {
   status: string;
   rsvp_enabled?: boolean;
   details?: OutingDetails;
+  participants?: Array<{
+    id: string;
+    participant_name: string;
+    participant_type: string;
+    patrol_name: string | null;
+    role: string | null;
+    rsvp_status: string;
+    user?: { id: string; full_name: string; email: string } | null;
+  }>;
   equipment: Array<{
     id: string;
     required_quantity: number;
@@ -49,7 +58,7 @@ export default function OutingDetailPage() {
   const outingId = params.id;
 
   const [activeTab, setActiveTab] = useState<
-    "equipment" | "rsvp" | "manage-rsvp" | "patrols" | "leaders"
+    "equipment" | "participants" | "rsvp" | "manage-rsvp" | "patrols" | "leaders"
   >("equipment");
   const [canManageRsvp, setCanManageRsvp] = useState(false);
   const [isOutingAdmin, setIsOutingAdmin] = useState(false);
@@ -440,6 +449,17 @@ export default function OutingDetailPage() {
         </button>
         <button
           type="button"
+          onClick={() => setActiveTab("participants")}
+          className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-all ${
+            activeTab === "participants"
+              ? "bg-white text-emerald-800 shadow-xs"
+              : "text-slate-600 hover:text-slate-900"
+          }`}
+        >
+          Participants
+        </button>
+        <button
+          type="button"
           onClick={() => setActiveTab("rsvp")}
           className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-all ${
             activeTab === "rsvp"
@@ -488,6 +508,192 @@ export default function OutingDetailPage() {
 
       {activeTab === "rsvp" ? (
         <OutingRsvpPanel outingId={outingId} mode="member" />
+      ) : activeTab === "participants" ? (
+        (() => {
+          const parseParticipantAnswers = (roleField: string | null) => {
+            if (!roleField || !roleField.startsWith("{")) return {} as Record<string, string>;
+            try {
+              const parsed = JSON.parse(roleField) as { answers?: Record<string, string> };
+              return parsed.answers ?? {};
+            } catch {
+              return {} as Record<string, string>;
+            }
+          };
+
+          const confirmed = (outing.participants ?? []).filter(
+            (p) => p.rsvp_status === "confirmed"
+          );
+          const scoutRows = confirmed.filter((p) => p.participant_type === "scout");
+
+          // Participating Adults: explicit adult RSVPs + parents who chose "Drive and attend" or "Cannot drive, but will attend"
+          const explicitAdults = confirmed.filter((p) => p.participant_type === "adult");
+          const attendingParentRows: Array<{
+            id: string;
+            name: string;
+            email: string;
+            drivingChoice: string;
+            seatBelts: string;
+            vehicle: string;
+            forScout: string;
+          }> = [];
+          const seenAdultEmails = new Set<string>();
+
+          for (const a of explicitAdults) {
+            const ans = parseParticipantAnswers(a.role);
+            const email = ans.parents_email || a.user?.email || "";
+            if (email) seenAdultEmails.add(email.toLowerCase());
+            attendingParentRows.push({
+              id: a.id,
+              name: a.participant_name,
+              email,
+              drivingChoice: ans.attending_driving_choice || "Attending",
+              seatBelts: ans.seat_belts || "—",
+              vehicle: ans.vehicle_make_model_year || "—",
+              forScout: "Self (Adult RSVP)",
+            });
+          }
+
+          for (const s of scoutRows) {
+            const ans = parseParticipantAnswers(s.role);
+            const choice = ans.attending_driving_choice || "";
+            if (
+              choice === "Drive and attend" ||
+              choice === "Cannot drive, but will attend"
+            ) {
+              const email = (ans.parents_email || s.user?.email || "").trim();
+              if (email && seenAdultEmails.has(email.toLowerCase())) continue;
+              if (email) seenAdultEmails.add(email.toLowerCase());
+              attendingParentRows.push({
+                id: `${s.id}-adult`,
+                name: ans.parent_signature_name || s.user?.full_name || "Parent/Guardian",
+                email,
+                drivingChoice: choice,
+                seatBelts: ans.seat_belts || "—",
+                vehicle: ans.vehicle_make_model_year || "—",
+                forScout: s.participant_name,
+              });
+            }
+          }
+
+          return (
+            <div className="space-y-6">
+              {/* Participating Scouts Table */}
+              <section className="rounded-xl border border-slate-200 bg-white shadow-xs overflow-hidden">
+                <div className="border-b border-slate-200 px-5 py-3.5 flex items-center justify-between">
+                  <h3 className="font-semibold text-slate-900">
+                    Participating Scouts ({scoutRows.length})
+                  </h3>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+                      <tr>
+                        <th className="px-4 py-3">Scout Name</th>
+                        <th className="px-4 py-3">Email</th>
+                        <th className="px-4 py-3">Patrol</th>
+                        <th className="px-4 py-3">Leadership Role</th>
+                        <th className="px-4 py-3">Dietary Restrictions</th>
+                        <th className="px-4 py-3">Emergency Contact</th>
+                        <th className="px-4 py-3">Registered By</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {scoutRows.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="px-4 py-6 text-center text-slate-500">
+                            No confirmed Scouts yet.
+                          </td>
+                        </tr>
+                      ) : (
+                        scoutRows.map((s) => {
+                          const ans = parseParticipantAnswers(s.role);
+                          return (
+                            <tr key={s.id} className="hover:bg-slate-50/60">
+                              <td className="px-4 py-3 font-medium text-slate-900">
+                                {s.participant_name}
+                              </td>
+                              <td className="px-4 py-3 text-xs text-slate-600">
+                                {ans.scout_email || s.user?.email || "—"}
+                              </td>
+                              <td className="px-4 py-3 text-xs text-slate-600">
+                                {s.patrol_name || "Unassigned"}
+                              </td>
+                              <td className="px-4 py-3 text-xs text-slate-600">
+                                {ans.leadership_role || "—"}
+                              </td>
+                              <td className="px-4 py-3 text-xs text-slate-600">
+                                {ans.dietary_restrictions || "None"}
+                              </td>
+                              <td className="px-4 py-3 text-xs text-slate-600">
+                                {ans.emergency_contact_name
+                                  ? `${ans.emergency_contact_name}${
+                                      ans.emergency_contact_number
+                                        ? ` (${ans.emergency_contact_number})`
+                                        : ""
+                                    }`
+                                  : "—"}
+                              </td>
+                              <td className="px-4 py-3 text-xs text-slate-500">
+                                {s.user?.full_name || ans.parent_signature_name || "—"}
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              {/* Participating Adults Table */}
+              <section className="rounded-xl border border-slate-200 bg-white shadow-xs overflow-hidden">
+                <div className="border-b border-slate-200 px-5 py-3.5 flex items-center justify-between">
+                  <h3 className="font-semibold text-slate-900">
+                    Participating Adults ({attendingParentRows.length})
+                  </h3>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+                      <tr>
+                        <th className="px-4 py-3">Adult Name</th>
+                        <th className="px-4 py-3">Email</th>
+                        <th className="px-4 py-3">Attendance / Driving</th>
+                        <th className="px-4 py-3">Seat Belts (excl. driver)</th>
+                        <th className="px-4 py-3">Vehicle</th>
+                        <th className="px-4 py-3">Linked Scout</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {attendingParentRows.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="px-4 py-6 text-center text-slate-500">
+                            No confirmed Adults yet.
+                          </td>
+                        </tr>
+                      ) : (
+                        attendingParentRows.map((a) => (
+                          <tr key={a.id} className="hover:bg-slate-50/60">
+                            <td className="px-4 py-3 font-medium text-slate-900">{a.name}</td>
+                            <td className="px-4 py-3 text-xs text-slate-600">
+                              {a.email || "—"}
+                            </td>
+                            <td className="px-4 py-3 text-xs text-slate-700">
+                              {a.drivingChoice}
+                            </td>
+                            <td className="px-4 py-3 text-xs text-slate-600">{a.seatBelts}</td>
+                            <td className="px-4 py-3 text-xs text-slate-600">{a.vehicle}</td>
+                            <td className="px-4 py-3 text-xs text-slate-500">{a.forScout}</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            </div>
+          );
+        })()
       ) : activeTab === "patrols" ? (
         <OutingPatrolsPanel outingId={outingId} />
       ) : activeTab === "leaders" ? (
