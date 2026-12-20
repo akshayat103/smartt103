@@ -4,6 +4,7 @@ export type RoleName =
   | "scoutmaster"
   | "quartermaster"
   | "committee_member"
+  | "scout_leader"
   | "parent"
   | "scout";
 

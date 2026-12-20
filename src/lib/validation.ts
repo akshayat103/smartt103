@@ -15,6 +15,7 @@ export const roleNameEnum = z.enum([
   "scoutmaster",
   "quartermaster",
   "committee_member",
+  "scout_leader",
   "parent",
   "scout",
 ]);
