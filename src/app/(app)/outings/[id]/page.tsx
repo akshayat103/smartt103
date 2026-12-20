@@ -6,8 +6,7 @@ import { Printer, Plus, CheckCircle2, ArrowDownToLine, Pencil, ClipboardCheck } 
 import { Badge } from "@/components/ui";
 import { OutingRsvpPanel } from "@/components/OutingRsvpPanel";
 import { OutingPatrolsPanel } from "@/components/OutingPatrolsPanel";
-import { OutingEventLeadersPanel } from "@/components/OutingEventLeadersPanel";
-import { LEADERSHIP_ROLES, hasAnyRole, hasPermission } from "@/lib/rbac";
+import { LEADERSHIP_ROLES, hasAnyRole } from "@/lib/rbac";
 import type { OutingDetails } from "@/lib/outing-rsvp";
 import type { InventoryItem, RoleName } from "@/lib/types";
 
@@ -58,12 +57,11 @@ export default function OutingDetailPage() {
   const outingId = params.id;
 
   const [activeTab, setActiveTab] = useState<
-    "equipment" | "participants" | "rsvp" | "manage-rsvp" | "patrols" | "leaders"
+    "equipment" | "participants" | "rsvp" | "manage-rsvp" | "patrols"
   >("equipment");
   const [canManageRsvp, setCanManageRsvp] = useState(false);
   const [isOutingAdmin, setIsOutingAdmin] = useState(false);
   const [canManageEquipment, setCanManageEquipment] = useState(false);
-  const [canRequestDirectly, setCanRequestDirectly] = useState(false);
   const [scoutLeaderOptions, setScoutLeaderOptions] = useState<string[]>([]);
   const [adultLeaderOptions, setAdultLeaderOptions] = useState<string[]>([]);
   const [outing, setOuting] = useState<OutingDetail | null>(null);
@@ -147,7 +145,6 @@ export default function OutingDetailPage() {
     const userRoles: RoleName[] = meRes.user?.roles ?? [];
     const canEditEquip = hasAnyRole(userRoles, LEADERSHIP_ROLES);
     setCanManageEquipment(canEditEquip);
-    setCanRequestDirectly(hasPermission(userRoles, "borrowing.request"));
     if (canEditEquip) {
       const invRes = await fetch("/api/inventory").then((r) => r.json());
       setInventory(invRes.items ?? []);
@@ -480,17 +477,6 @@ export default function OutingDetailPage() {
         >
           Patrol Assignment
         </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab("leaders")}
-          className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-all ${
-            activeTab === "leaders"
-              ? "bg-white text-emerald-800 shadow-xs"
-              : "text-slate-600 hover:text-slate-900"
-          }`}
-        >
-          Event Leaders &amp; Gear Access
-        </button>
         {canManageRsvp && (
           <button
             type="button"
@@ -696,12 +682,6 @@ export default function OutingDetailPage() {
         })()
       ) : activeTab === "patrols" ? (
         <OutingPatrolsPanel outingId={outingId} />
-      ) : activeTab === "leaders" ? (
-        <OutingEventLeadersPanel
-          outingId={outingId}
-          outingName={outing.name}
-          canRequestDirectly={canRequestDirectly}
-        />
       ) : activeTab === "manage-rsvp" && canManageRsvp ? (
         <OutingRsvpPanel outingId={outingId} mode="manage" />
       ) : (

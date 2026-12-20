@@ -1,14 +1,9 @@
-import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { requireApiAuth } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { borrowingRequestSchema } from "@/lib/validation";
-import { hasAnyRole, hasPermission, LEADERSHIP_ROLES } from "@/lib/rbac";
+import { hasAnyRole, LEADERSHIP_ROLES } from "@/lib/rbac";
 import { recordAuditLog } from "@/lib/audit";
-import {
-  EVENT_LEADER_COOKIE,
-  verifyEventLeaderToken,
-} from "@/lib/event-leader-auth";
 
 export async function GET() {
   const auth = await requireApiAuth();
@@ -48,26 +43,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const auth = await requireApiAuth();
+  const auth = await requireApiAuth({ permission: "borrowing.request" });
   if (auth.error) return auth.error;
-
-  const cookieStore = await cookies();
-  const leaderSession = verifyEventLeaderToken(
-    cookieStore.get(EVENT_LEADER_COOKIE)?.value
-  );
-  const canRequest =
-    hasPermission(auth.ctx.roles, "borrowing.request") ||
-    Boolean(leaderSession);
-
-  if (!canRequest) {
-    return NextResponse.json(
-      {
-        error:
-          "Forbidden: Scouts must log into an Event Leader account assigned by the Quartermaster to request gear.",
-      },
-      { status: 403 }
-    );
-  }
 
   const body = await request.json();
   const parsed = borrowingRequestSchema.safeParse(body);
