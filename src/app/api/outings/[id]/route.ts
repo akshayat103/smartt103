@@ -34,6 +34,50 @@ export async function GET(
   }
 
   const meta = parseOutingMeta(outing.notes);
+
+  // Resolve emails for SPL and Adult Leader names so all viewers see Name + Email
+  const leaderEmails: Record<string, string> = {};
+  const leaderRawNames = [
+    ...(meta.details?.scoutLeader ?? "").split(","),
+    ...(meta.details?.adultLeader ?? "").split(","),
+  ]
+    .map((s) => s.replace(/\s*\([^)]*\)\s*$/, "").trim())
+    .filter((s) => s.length > 0 && s.toLowerCase() !== "tbd");
+
+  if (leaderRawNames.length > 0) {
+    const { data: userRows } = await admin
+      .from("users")
+      .select("full_name, email")
+      .eq("status", "active");
+    for (const u of userRows ?? []) {
+      if (u.full_name && u.email) {
+        leaderEmails[u.full_name.trim().toLowerCase()] = u.email.trim();
+      }
+    }
+    for (const part of outing.participants ?? []) {
+      let pEmail = (part.user as { email?: string } | null)?.email || "";
+      if (part.role && String(part.role).startsWith("{")) {
+        try {
+          const parsed = JSON.parse(String(part.role)) as {
+            answers?: Record<string, string>;
+          };
+          pEmail =
+            parsed.answers?.scout_email || parsed.answers?.parents_email || pEmail;
+        } catch {
+          // ignore
+        }
+      }
+      if (
+        part.participant_name &&
+        pEmail &&
+        !leaderEmails[String(part.participant_name).trim().toLowerCase()]
+      ) {
+        leaderEmails[String(part.participant_name).trim().toLowerCase()] =
+          pEmail.trim();
+      }
+    }
+  }
+
   const patrolByMemberId = new Map<string, string>();
   for (const p of meta.patrols ?? []) {
     for (const mid of p.memberIds ?? []) {
@@ -52,6 +96,7 @@ export async function GET(
       ...outing,
       participants: enrichedParticipants,
       details: meta.details,
+      leader_emails: leaderEmails,
       rsvp_enabled: meta.rsvpForm.enabled,
       spl_user_ids: meta.splUserIds,
       spl_emails: meta.splEmails ?? [],

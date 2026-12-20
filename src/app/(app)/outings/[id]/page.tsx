@@ -25,6 +25,7 @@ interface OutingDetail {
   status: string;
   rsvp_enabled?: boolean;
   details?: OutingDetails;
+  leader_emails?: Record<string, string>;
   spl_user_ids?: string[];
   spl_emails?: string[];
   patrols?: Array<{
@@ -141,7 +142,9 @@ export default function OutingDetailPage() {
       isRegisteredScout?: boolean;
     }>;
 
-    const emailMap: Record<string, string> = {};
+    const emailMap: Record<string, string> = {
+      ...(outingRes.outing?.leader_emails ?? {}),
+    };
     for (const c of candRows) {
       if (c.full_name && c.email) {
         emailMap[c.full_name.trim().toLowerCase()] = c.email.trim();
