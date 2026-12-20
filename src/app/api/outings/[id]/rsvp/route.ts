@@ -8,6 +8,7 @@ import { recordAuditLog } from "@/lib/audit";
 async function getOutingAndPermissions(
   outingId: string,
   userId: string,
+  userEmail: string,
   roles: string[],
   viewAsRole?: string | null
 ) {
@@ -25,11 +26,11 @@ async function getOutingAndPermissions(
     "troop_admin",
     "scoutmaster",
   ]);
-  // When Super Admin is previewing a role via "View as", show the true non-SPL experience for that role
-  const isSpl =
-    !viewAsRole &&
-    !roles.includes("parent") &&
-    meta.splUserIds.includes(userId);
+  const emailMatch = (meta.splEmails ?? []).some(
+    (e) => e.trim().toLowerCase() === userEmail.trim().toLowerCase()
+  );
+  const idMatch = meta.splUserIds.includes(userId);
+  const isSpl = (!viewAsRole || viewAsRole === "scout_leader") && (idMatch || emailMatch);
   return { admin, outing, meta, isAdmin, isSpl };
 }
 
@@ -44,6 +45,7 @@ export async function GET(
   const info = await getOutingAndPermissions(
     outingId,
     auth.ctx.user.id,
+    auth.ctx.user.email,
     auth.ctx.roles,
     auth.ctx.user.view_as_role
   );
@@ -86,6 +88,7 @@ export async function GET(
   return NextResponse.json({
     rsvpForm: meta.rsvpForm,
     splUserIds: meta.splUserIds,
+    splEmails: meta.splEmails ?? [],
     canManageRsvp,
     isAdmin,
     myResponse: myResponses[0] ?? null,
@@ -106,6 +109,7 @@ export async function PATCH(
   const info = await getOutingAndPermissions(
     outingId,
     auth.ctx.user.id,
+    auth.ctx.user.email,
     auth.ctx.roles,
     auth.ctx.user.view_as_role
   );
@@ -122,6 +126,17 @@ export async function PATCH(
   }
 
   const body = await request.json();
+  if (Array.isArray(body.splEmails)) {
+    if (!isAdmin) {
+      return NextResponse.json(
+        { error: "Only Scoutmaster, Troop Admin, or Super Admin can assign SPLs" },
+        { status: 403 }
+      );
+    }
+    meta.splEmails = body.splEmails
+      .map((e: unknown) => String(e).trim().toLowerCase())
+      .filter(Boolean);
+  }
   if (Array.isArray(body.splUserIds)) {
     if (!isAdmin) {
       return NextResponse.json(
@@ -177,6 +192,7 @@ export async function POST(
   const info = await getOutingAndPermissions(
     outingId,
     auth.ctx.user.id,
+    auth.ctx.user.email,
     auth.ctx.roles,
     auth.ctx.user.view_as_role
   );

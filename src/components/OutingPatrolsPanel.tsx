@@ -8,6 +8,7 @@ import type { PatrolGroup } from "@/lib/outing-rsvp";
 interface ScoutOption {
   id: string;
   name: string;
+  email: string;
   patrol_name: string | null;
   leadership_interest: string;
 }
@@ -224,7 +225,12 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                 }`}
               >
                 {canEdit && <GripVertical className="h-3.5 w-3.5 text-slate-400" />}
-                <span className="font-medium text-slate-900">{s.name}</span>
+                <div>
+                  <span className="font-medium text-slate-900">{s.name}</span>
+                  {s.email && (
+                    <span className="ml-1.5 text-[11px] text-slate-500">({s.email})</span>
+                  )}
+                </div>
                 {s.leadership_interest && s.leadership_interest !== "No" && (
                   <Badge variant="purple">{s.leadership_interest}</Badge>
                 )}
@@ -375,7 +381,14 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                       >
                         <div className="flex items-center gap-2">
                           {canEdit && <GripVertical className="h-3.5 w-3.5 text-slate-400" />}
-                          <span className="font-medium text-slate-900">{m.name}</span>
+                          <div>
+                            <span className="font-medium text-slate-900">{m.name}</span>
+                            {m.email && (
+                              <span className="ml-1.5 text-[11px] text-slate-500">
+                                ({m.email})
+                              </span>
+                            )}
+                          </div>
                           {p.patrolLeaderId === m.id && (
                             <Badge variant="green">PL</Badge>
                           )}

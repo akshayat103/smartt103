@@ -51,6 +51,7 @@ export interface EventLeaderAccess {
 export interface OutingMeta {
   plainNotes: string;
   splUserIds: string[];
+  splEmails?: string[];
   rsvpForm: RsvpFormConfig;
   details: OutingDetails;
   archived?: boolean;
@@ -429,6 +430,7 @@ export function parseOutingMeta(rawNotes?: string | null): OutingMeta {
     return {
       plainNotes,
       splUserIds: Array.isArray(parsed.splUserIds) ? parsed.splUserIds : [],
+      splEmails: Array.isArray(parsed.splEmails) ? parsed.splEmails : [],
       rsvpForm: parsed.rsvpForm
         ? {
             enabled: Boolean(parsed.rsvpForm.enabled),
@@ -464,6 +466,7 @@ export function parseOutingMeta(rawNotes?: string | null): OutingMeta {
 export function serializeOutingMeta(meta: OutingMeta): string {
   const payload = JSON.stringify({
     splUserIds: meta.splUserIds,
+    splEmails: meta.splEmails ?? [],
     rsvpForm: meta.rsvpForm,
     details: meta.details,
     archived: Boolean(meta.archived),

@@ -35,15 +35,19 @@ export async function GET(
     "troop_admin",
     "scoutmaster",
   ]);
+  const emailMatch = (meta.splEmails ?? []).some(
+    (e) => e.trim().toLowerCase() === auth.ctx.user.email.trim().toLowerCase()
+  );
   const isSpl =
-    !auth.ctx.user.view_as_role &&
-    !auth.ctx.roles.includes("parent") &&
-    meta.splUserIds.includes(auth.ctx.user.id);
+    (!auth.ctx.user.view_as_role || auth.ctx.user.view_as_role === "scout_leader") &&
+    (meta.splUserIds.includes(auth.ctx.user.id) || emailMatch);
   const canEditPatrols = isAdmin || isSpl;
 
   const { data: participants } = await admin
     .from("outing_participants")
-    .select("id, participant_name, participant_type, patrol_name, role, rsvp_status")
+    .select(
+      "id, participant_name, participant_type, patrol_name, role, rsvp_status, user:users(email)"
+    )
     .eq("outing_id", outingId)
     .eq("rsvp_status", "confirmed")
     .order("participant_name", { ascending: true });
@@ -52,17 +56,21 @@ export async function GET(
     .filter((p) => p.participant_type === "scout")
     .map((p) => {
       let leadershipInterest = "";
+      let scoutEmail = "";
       if (p.role && p.role.startsWith("{")) {
         try {
           const parsed = JSON.parse(p.role) as { answers?: Record<string, string> };
           leadershipInterest = parsed.answers?.leadership_role ?? "";
+          scoutEmail = parsed.answers?.scout_email ?? "";
         } catch {
           // ignore
         }
       }
+      const userObj = p.user as unknown as { email?: string } | null;
       return {
         id: p.id,
         name: p.participant_name,
+        email: scoutEmail || userObj?.email || "",
         patrol_name: p.patrol_name,
         leadership_interest: leadershipInterest,
       };
@@ -102,10 +110,12 @@ export async function PATCH(
     "troop_admin",
     "scoutmaster",
   ]);
+  const emailMatch = (meta.splEmails ?? []).some(
+    (e) => e.trim().toLowerCase() === auth.ctx.user.email.trim().toLowerCase()
+  );
   const isSpl =
-    !auth.ctx.user.view_as_role &&
-    !auth.ctx.roles.includes("parent") &&
-    meta.splUserIds.includes(auth.ctx.user.id);
+    (!auth.ctx.user.view_as_role || auth.ctx.user.view_as_role === "scout_leader") &&
+    (meta.splUserIds.includes(auth.ctx.user.id) || emailMatch);
   if (!isAdmin && !isSpl) {
     return NextResponse.json(
       { error: "Forbidden: only SPL, Scoutmaster, or Admins can edit patrol assignments" },

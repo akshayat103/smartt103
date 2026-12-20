@@ -75,6 +75,8 @@ export function OutingRsvpPanel({
   const [loading, setLoading] = useState(true);
   const [rsvpForm, setRsvpForm] = useState<RsvpFormConfig | null>(null);
   const [splUserIds, setSplUserIds] = useState<string[]>([]);
+  const [splEmails, setSplEmails] = useState<string[]>([]);
+  const [splEmailInput, setSplEmailInput] = useState("");
   const [splCandidates, setSplCandidates] = useState<SplCandidate[]>([]);
   const [canManageRsvp, setCanManageRsvp] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -107,6 +109,7 @@ export function OutingRsvpPanel({
     if (res.ok) {
       setRsvpForm(data.rsvpForm ?? null);
       setSplUserIds(data.splUserIds ?? []);
+      setSplEmails(data.splEmails ?? []);
       setSplCandidates(data.splCandidates ?? []);
       setCanManageRsvp(Boolean(data.canManageRsvp));
       setIsAdmin(Boolean(data.isAdmin));
@@ -222,7 +225,8 @@ export function OutingRsvpPanel({
 
   async function saveManageSettings(
     updatedForm?: RsvpFormConfig,
-    updatedSpls?: string[]
+    updatedSpls?: string[],
+    updatedSplEmails?: string[]
   ) {
     setError(null);
     setNotice(null);
@@ -231,7 +235,12 @@ export function OutingRsvpPanel({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         rsvpForm: updatedForm ?? rsvpForm,
-        ...(isAdmin ? { splUserIds: updatedSpls ?? splUserIds } : {}),
+        ...(isAdmin
+          ? {
+              splUserIds: updatedSpls ?? splUserIds,
+              splEmails: updatedSplEmails ?? splEmails,
+            }
+          : {}),
       }),
     });
     const data = await res.json();
@@ -706,9 +715,50 @@ export function OutingRsvpPanel({
               );
             })}
           </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="email"
+              placeholder="Or add SPL by Google email (e.g. scout@gmail.com)"
+              value={splEmailInput}
+              onChange={(e) => setSplEmailInput(e.target.value)}
+              className="flex-1 min-w-[220px] rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                const email = splEmailInput.trim().toLowerCase();
+                if (email && email.includes("@") && !splEmails.includes(email)) {
+                  setSplEmails([...splEmails, email]);
+                  setSplEmailInput("");
+                }
+              }}
+              className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              + Add Email
+            </button>
+          </div>
+          {splEmails.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {splEmails.map((em) => (
+                <span
+                  key={em}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800"
+                >
+                  {em}
+                  <button
+                    type="button"
+                    onClick={() => setSplEmails(splEmails.filter((x) => x !== em))}
+                    className="text-emerald-600 hover:text-rose-600"
+                  >
+                    &times;
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
           <button
             type="button"
-            onClick={() => saveManageSettings(rsvpForm, splUserIds)}
+            onClick={() => saveManageSettings(rsvpForm, splUserIds, splEmails)}
             className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-800"
           >
             Save Assigned SPLs
