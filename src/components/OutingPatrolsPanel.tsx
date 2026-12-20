@@ -232,7 +232,7 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                   )}
                 </div>
                 {s.leadership_interest && s.leadership_interest !== "No" && (
-                  <Badge variant="purple">{s.leadership_interest}</Badge>
+                  <Badge variant="purple">Interest: {s.leadership_interest}</Badge>
                 )}
                 {canEdit && patrols.length > 0 && (
                   <select

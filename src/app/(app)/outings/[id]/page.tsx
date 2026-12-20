@@ -25,6 +25,15 @@ interface OutingDetail {
   status: string;
   rsvp_enabled?: boolean;
   details?: OutingDetails;
+  spl_user_ids?: string[];
+  spl_emails?: string[];
+  patrols?: Array<{
+    id: string;
+    name: string;
+    patrolLeaderId: string | null;
+    assistantPatrolLeaderId: string | null;
+    memberIds: string[];
+  }>;
   selected_checklist_items?: string[];
   participants?: Array<{
     id: string;
@@ -387,7 +396,7 @@ export default function OutingDetailPage() {
         <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-5">
           <div>
             <span className="block text-[11px] font-semibold uppercase text-slate-400">
-              Scout Leader
+              SPL
             </span>
             <span className="font-medium text-slate-900">
               {outing.details?.scoutLeader || "TBD"}
@@ -621,6 +630,46 @@ export default function OutingDetailPage() {
                       ) : (
                         scoutRows.map((s) => {
                           const ans = parseParticipantAnswers(s.role);
+                          const splNames = new Set(
+                            (outing.details?.scoutLeader ?? "")
+                              .split(",")
+                              .map((x) => x.trim().toLowerCase())
+                              .filter((x) => x && x !== "tbd")
+                          );
+                          const splEmails = new Set(
+                            (outing.spl_emails ?? [])
+                              .map((x) => x.trim().toLowerCase())
+                              .filter(Boolean)
+                          );
+                          const scoutEmail = (
+                            ans.scout_email ||
+                            s.user?.email ||
+                            ""
+                          )
+                            .trim()
+                            .toLowerCase();
+                          const isScoutSpl =
+                            splNames.has(s.participant_name.trim().toLowerCase()) ||
+                            (Boolean(scoutEmail) && splEmails.has(scoutEmail));
+
+                          const assignedPatrol = (outing.patrols ?? []).find((p) =>
+                            p.memberIds.includes(s.id)
+                          );
+                          const patrolLabel = isScoutSpl
+                            ? "SPL"
+                            : assignedPatrol?.name || "Unassigned";
+
+                          let leadershipLabel = "—";
+                          if (isScoutSpl) {
+                            leadershipLabel = "SPL";
+                          } else if (assignedPatrol?.patrolLeaderId === s.id) {
+                            leadershipLabel = "Patrol Leader (PL)";
+                          } else if (
+                            assignedPatrol?.assistantPatrolLeaderId === s.id
+                          ) {
+                            leadershipLabel = "Asst. Patrol Leader (APL)";
+                          }
+
                           return (
                             <tr key={s.id} className="hover:bg-slate-50/60">
                               <td className="px-4 py-3 font-medium text-slate-900">
@@ -630,10 +679,18 @@ export default function OutingDetailPage() {
                                 {ans.scout_email || s.user?.email || "—"}
                               </td>
                               <td className="px-4 py-3 text-xs text-slate-600">
-                                {s.patrol_name || "Unassigned"}
+                                {isScoutSpl ? (
+                                  <Badge variant="green">SPL</Badge>
+                                ) : (
+                                  patrolLabel
+                                )}
                               </td>
                               <td className="px-4 py-3 text-xs text-slate-600">
-                                {ans.leadership_role || "—"}
+                                {isScoutSpl ? (
+                                  <Badge variant="green">SPL</Badge>
+                                ) : (
+                                  leadershipLabel
+                                )}
                               </td>
                               <td className="px-4 py-3 text-xs text-slate-600">
                                 {ans.dietary_restrictions || "None"}
@@ -1146,7 +1203,7 @@ export default function OutingDetailPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700">Scout Leader(s)</label>
+                <label className="block text-xs font-medium text-slate-700">SPL(s)</label>
                 {scoutLeaderOptions.length > 0 && (
                   <select
                     value=""

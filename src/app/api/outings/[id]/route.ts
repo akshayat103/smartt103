@@ -54,6 +54,8 @@ export async function GET(
       details: meta.details,
       rsvp_enabled: meta.rsvpForm.enabled,
       spl_user_ids: meta.splUserIds,
+      spl_emails: meta.splEmails ?? [],
+      patrols: meta.patrols ?? [],
       selected_checklist_items: meta.selectedChecklistItems ?? [],
     },
   });
