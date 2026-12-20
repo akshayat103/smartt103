@@ -34,9 +34,23 @@ export async function GET(
   }
 
   const meta = parseOutingMeta(outing.notes);
+  const patrolByMemberId = new Map<string, string>();
+  for (const p of meta.patrols ?? []) {
+    for (const mid of p.memberIds ?? []) {
+      patrolByMemberId.set(mid, p.name);
+    }
+  }
+  const enrichedParticipants = (outing.participants ?? []).map(
+    (part: { id: string; patrol_name: string | null }) => ({
+      ...part,
+      patrol_name: patrolByMemberId.get(part.id) ?? part.patrol_name ?? null,
+    })
+  );
+
   return NextResponse.json({
     outing: {
       ...outing,
+      participants: enrichedParticipants,
       details: meta.details,
       rsvp_enabled: meta.rsvpForm.enabled,
       spl_user_ids: meta.splUserIds,

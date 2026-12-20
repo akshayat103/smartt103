@@ -446,7 +446,10 @@ export default function OutingDetailPage() {
         </button>
         <button
           type="button"
-          onClick={() => setActiveTab("participants")}
+          onClick={() => {
+            setActiveTab("participants");
+            load();
+          }}
           className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-all ${
             activeTab === "participants"
               ? "bg-white text-emerald-800 shadow-xs"
