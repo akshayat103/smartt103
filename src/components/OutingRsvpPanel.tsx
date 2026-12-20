@@ -37,6 +37,7 @@ interface SplCandidate {
   id: string;
   full_name: string;
   email: string;
+  isRegisteredScout?: boolean;
 }
 
 function parseAnswers(roleField: string | null): Record<string, string> {
@@ -76,7 +77,6 @@ export function OutingRsvpPanel({
   const [rsvpForm, setRsvpForm] = useState<RsvpFormConfig | null>(null);
   const [splUserIds, setSplUserIds] = useState<string[]>([]);
   const [splEmails, setSplEmails] = useState<string[]>([]);
-  const [splEmailInput, setSplEmailInput] = useState("");
   const [splCandidates, setSplCandidates] = useState<SplCandidate[]>([]);
   const [canManageRsvp, setCanManageRsvp] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -689,73 +689,45 @@ export function OutingRsvpPanel({
             Assigned Senior Patrol Leaders (SPLs)
           </h3>
           <p className="text-xs text-slate-500">
-            Assigned SPLs can visually design the RSVP form and view all Scout RSVP responses for this outing.
+            Pick an SPL from registered Scouts (or active troop members). Assigned SPLs can design the RSVP form, toggle it open/closed, and assign Scouts to patrols.
           </p>
-          <div className="max-h-40 overflow-y-auto rounded-lg border border-slate-200 p-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="max-h-48 overflow-y-auto rounded-lg border border-slate-200 p-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
             {splCandidates.map((u) => {
-              const checked = splUserIds.includes(u.id);
+              const normEmail = u.email.trim().toLowerCase();
+              const checked =
+                splUserIds.includes(u.id) ||
+                (Boolean(normEmail) && splEmails.includes(normEmail));
               return (
                 <label
-                  key={u.id}
+                  key={`${u.id}-${u.email}`}
                   className="flex items-center gap-2 text-xs text-slate-800 cursor-pointer"
                 >
                   <input
                     type="checkbox"
                     checked={checked}
                     onChange={(e) => {
-                      const next = e.target.checked
-                        ? [...splUserIds, u.id]
-                        : splUserIds.filter((id) => id !== u.id);
-                      setSplUserIds(next);
+                      if (e.target.checked) {
+                        if (!u.isRegisteredScout && !splUserIds.includes(u.id)) {
+                          setSplUserIds([...splUserIds, u.id]);
+                        }
+                        if (normEmail && !splEmails.includes(normEmail)) {
+                          setSplEmails([...splEmails, normEmail]);
+                        }
+                      } else {
+                        setSplUserIds(splUserIds.filter((id) => id !== u.id));
+                        if (normEmail) {
+                          setSplEmails(splEmails.filter((em) => em !== normEmail));
+                        }
+                      }
                     }}
                   />
                   <span className="font-medium">{u.full_name}</span>
-                  <span className="text-slate-400 truncate">({u.email})</span>
+                  {u.isRegisteredScout && <Badge variant="green">Registered Scout</Badge>}
+                  <span className="text-slate-400 truncate">({u.email || "no email"})</span>
                 </label>
               );
             })}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="email"
-              placeholder="Or add SPL by Google email (e.g. scout@gmail.com)"
-              value={splEmailInput}
-              onChange={(e) => setSplEmailInput(e.target.value)}
-              className="flex-1 min-w-[220px] rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
-            />
-            <button
-              type="button"
-              onClick={() => {
-                const email = splEmailInput.trim().toLowerCase();
-                if (email && email.includes("@") && !splEmails.includes(email)) {
-                  setSplEmails([...splEmails, email]);
-                  setSplEmailInput("");
-                }
-              }}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-            >
-              + Add Email
-            </button>
-          </div>
-          {splEmails.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {splEmails.map((em) => (
-                <span
-                  key={em}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800"
-                >
-                  {em}
-                  <button
-                    type="button"
-                    onClick={() => setSplEmails(splEmails.filter((x) => x !== em))}
-                    className="text-emerald-600 hover:text-rose-600"
-                  >
-                    &times;
-                  </button>
-                </span>
-              ))}
-            </div>
-          )}
           <button
             type="button"
             onClick={() => saveManageSettings(rsvpForm, splUserIds, splEmails)}

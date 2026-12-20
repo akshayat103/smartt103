@@ -75,14 +75,62 @@ export async function GET(
     responses = allRows ?? [];
   }
 
-  let splCandidates: Array<{ id: string; full_name: string; email: string }> = [];
+  let splCandidates: Array<{
+    id: string;
+    full_name: string;
+    email: string;
+    isRegisteredScout?: boolean;
+  }> = [];
   if (isAdmin) {
+    const seenEmails = new Set<string>();
+    const allRespRows = (responses as Array<{
+      id: string;
+      user_id: string | null;
+      participant_name: string;
+      participant_type: string;
+      rsvp_status: string;
+      role: string | null;
+      user?: { email?: string } | null;
+    }>).filter(
+      (r) => r.rsvp_status === "confirmed" && r.participant_type === "scout"
+    );
+
+    for (const r of allRespRows) {
+      let scoutEmail = "";
+      if (r.role && r.role.startsWith("{")) {
+        try {
+          const parsed = JSON.parse(r.role) as { answers?: Record<string, string> };
+          scoutEmail = (parsed.answers?.scout_email ?? "").trim().toLowerCase();
+        } catch {
+          // ignore
+        }
+      }
+      const email = scoutEmail || (r.user?.email ?? "").trim().toLowerCase();
+      if (email) seenEmails.add(email);
+      splCandidates.push({
+        id: r.id,
+        full_name: r.participant_name,
+        email,
+        isRegisteredScout: true,
+      });
+    }
+
     const { data: users } = await admin
       .from("users")
       .select("id, full_name, email")
       .eq("status", "active")
       .order("full_name", { ascending: true });
-    splCandidates = users ?? [];
+    for (const u of users ?? []) {
+      const em = u.email.trim().toLowerCase();
+      if (!seenEmails.has(em)) {
+        splCandidates.push({
+          id: u.id,
+          full_name: u.full_name,
+          email: u.email,
+          isRegisteredScout: false,
+        });
+      }
+    }
   }
 
   return NextResponse.json({
