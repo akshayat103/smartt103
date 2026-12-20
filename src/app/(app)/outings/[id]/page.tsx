@@ -143,7 +143,7 @@ export default function OutingDetailPage() {
     }>;
 
     const emailMap: Record<string, string> = {
-      ...(outingRes.outing?.leader_emails ?? {}),
+      ...(oRes.outing?.leader_emails ?? {}),
     };
     for (const c of candRows) {
       if (c.full_name && c.email) {
@@ -165,7 +165,7 @@ export default function OutingDetailPage() {
         emailMap[r.participant_name.trim().toLowerCase()] = respEmail.trim();
       }
     }
-    for (const p of outingRes.outing?.participants ?? []) {
+    for (const p of oRes.outing?.participants ?? []) {
       let pEmail = p.user?.email || "";
       if (p.role && p.role.startsWith("{")) {
         try {
