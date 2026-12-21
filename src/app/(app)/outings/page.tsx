@@ -207,7 +207,7 @@ export default function OutingsPage() {
       ) : activeOutings.length === 0 && archivedOutings.length === 0 ? (
         <EmptyState
           title="No outings planned yet"
-          description="Create your first campout, hike, or backpacking trip."
+          description="Create your first campout or hike."
         />
       ) : (
         <div className="space-y-6">
@@ -378,9 +378,7 @@ export default function OutingsPage() {
                 >
                   <option value="campout">Campout</option>
                   <option value="hike">Hike</option>
-                  <option value="backpacking">Backpacking</option>
-                  <option value="service_project">Service Project</option>
-                  <option value="meeting">Meeting</option>
+                  <option value="other">Other</option>
                 </select>
               </div>
               <div>
@@ -479,9 +477,6 @@ export default function OutingsPage() {
                 >
                   <option value="campout">Campout</option>
                   <option value="hike">Hike</option>
-                  <option value="backpacking">Backpacking</option>
-                  <option value="service_project">Service Project</option>
-                  <option value="meeting">Meeting</option>
                   <option value="other">Other</option>
                 </select>
               </div>
