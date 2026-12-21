@@ -43,7 +43,19 @@ export async function GET(request: Request) {
           !it.is_archived && !(it.notes ?? "").includes("[ARCHIVED]")
       );
 
-  return NextResponse.json({ items: visibleItems });
+  const storageLocations = Array.from(
+    new Set(
+      (data ?? [])
+        .map((it: { storage_location?: string | null }) => (it.storage_location ?? "").trim())
+        .filter(Boolean)
+    )
+  ).sort();
+
+  return NextResponse.json({
+    items: visibleItems,
+    spendingItems: data ?? [],
+    storageLocations,
+  });
 }
 
 export async function POST(request: Request) {
@@ -60,6 +72,12 @@ export async function POST(request: Request) {
   }
 
   const input = parsed.data;
+  if (!(input.storage_location ?? "").trim()) {
+    return NextResponse.json(
+      { error: "Storage location is required." },
+      { status: 400 }
+    );
+  }
   const isPreBought = Boolean(body.already_in_storage);
   if (!isPreBought && (input.purchase_price === null || input.purchase_price === undefined)) {
     return NextResponse.json(

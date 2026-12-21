@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Plus, ExternalLink, HeartHandshake, Trash2, CheckCircle2, Undo2 } from "lucide-react";
+import { Plus, ExternalLink, HeartHandshake, Trash2, CheckCircle2, Undo2, ChevronDown, ChevronRight } from "lucide-react";
 import { Badge, EmptyState, UserTag, type UserSummary } from "@/components/ui";
 
 interface WishlistItem {
@@ -54,6 +54,7 @@ export default function WishlistPage() {
   } | null>(null);
   const [markingBought, setMarkingBought] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [collapsedPriorities, setCollapsedPriorities] = useState<Record<string, boolean>>({});
 
   async function load() {
     setLoading(true);
@@ -257,15 +258,34 @@ export default function WishlistPage() {
                 ? "blue"
                 : "slate";
 
+            const isCollapsed = Boolean(collapsedPriorities[level]);
+
             return (
               <section key={level} className="space-y-3">
-                <div className="flex items-center gap-2">
-                  <Badge variant={badgeVariant}>{labelMap[level]}</Badge>
-                  <span className="text-xs text-slate-500">
-                    {group.length} item{group.length === 1 ? "" : "s"}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCollapsedPriorities((prev) => ({ ...prev, [level]: !prev[level] }))
+                  }
+                  className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-left shadow-2xs hover:bg-slate-50"
+                >
+                  <div className="flex items-center gap-2">
+                    {isCollapsed ? (
+                      <ChevronRight className="h-4 w-4 text-slate-400" />
+                    ) : (
+                      <ChevronDown className="h-4 w-4 text-slate-400" />
+                    )}
+                    <Badge variant={badgeVariant}>{labelMap[level]}</Badge>
+                    <span className="text-xs text-slate-500">
+                      {group.length} item{group.length === 1 ? "" : "s"}
+                    </span>
+                  </div>
+                  <span className="text-xs font-medium text-slate-500">
+                    {isCollapsed ? "Show" : "Hide"}
                   </span>
-                </div>
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                </button>
+                {!isCollapsed && (
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   {group.map((w) => {
                     const remaining = Math.max(
                       0,
@@ -394,7 +414,8 @@ export default function WishlistPage() {
                       </div>
                     );
                   })}
-                </div>
+                  </div>
+                )}
               </section>
             );
           })}

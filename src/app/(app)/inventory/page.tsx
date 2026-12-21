@@ -18,6 +18,15 @@ export default function InventoryPage() {
   const [canManageInventory, setCanManageInventory] = useState(false);
   const [canViewSpending, setCanViewSpending] = useState(false);
   const [items, setItems] = useState<InventoryItem[]>([]);
+  const [spendingItems, setSpendingItems] = useState<InventoryItem[]>([]);
+  const [storageLocations, setStorageLocations] = useState<string[]>([
+    "Troop Shed",
+    "With Parents",
+    "Quartermaster Garage",
+    "Trailer",
+  ]);
+  const [showNewLocationInput, setShowNewLocationInput] = useState(false);
+  const [newLocationName, setNewLocationName] = useState("");
   const [categories, setCategories] = useState<InventoryCategory[]>([]);
   const [search, setSearch] = useState("");
   const [categoryId, setCategoryId] = useState("");
@@ -98,6 +107,25 @@ export default function InventoryPage() {
       fetch("/api/settings").then((r) => r.json()),
     ]);
     setItems(itemsRes.items ?? []);
+    setSpendingItems(itemsRes.spendingItems ?? itemsRes.items ?? []);
+    let savedCustomLocs: string[] = [];
+    try {
+      const raw = localStorage.getItem("troophub_storage_locations");
+      if (raw) savedCustomLocs = JSON.parse(raw) as string[];
+    } catch {
+      savedCustomLocs = [];
+    }
+    const mergedLocs = Array.from(
+      new Set([
+        "Troop Shed",
+        "With Parents",
+        "Quartermaster Garage",
+        "Trailer",
+        ...(itemsRes.storageLocations ?? []),
+        ...savedCustomLocs,
+      ])
+    ).filter(Boolean);
+    setStorageLocations(mergedLocs);
     setSelectedIds((prev) =>
       prev.filter((id) => (itemsRes.items ?? []).some((it: InventoryItem) => it.id === id))
     );
@@ -153,6 +181,11 @@ export default function InventoryPage() {
   async function handleCreateItem(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+
+    if (!form.storage_location.trim()) {
+      setError("Storage location is required.");
+      return;
+    }
 
     if (
       !alreadyInStorage &&
@@ -234,6 +267,23 @@ export default function InventoryPage() {
       setCatForm({ name: "", parent_id: "" });
       loadData();
     }
+  }
+
+  function handleAddStorageLocation() {
+    const trimmed = newLocationName.trim();
+    if (!trimmed) return;
+    setStorageLocations((prev) => {
+      const next = Array.from(new Set([...prev, trimmed]));
+      try {
+        localStorage.setItem("troophub_storage_locations", JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+    setForm((prev) => ({ ...prev, storage_location: trimmed }));
+    setNewLocationName("");
+    setShowNewLocationInput(false);
   }
 
   function toggleSelectAll() {
@@ -642,14 +692,14 @@ export default function InventoryPage() {
         </div>
       )}
 
-      {/* Spending by Category (Visible to everyone except Scouts) */}
-      {canViewSpending && !loading && items.length > 0 && (
+      {/* Spending by Category (Visible to everyone except Scouts, includes archived items) */}
+      {canViewSpending && !loading && spendingItems.length > 0 && (
         <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="font-semibold text-slate-900">Spending by Category</h3>
             <span className="text-sm font-bold text-emerald-800">
               Total: $
-              {items
+              {spendingItems
                 .reduce(
                   (sum, it) => sum + Number(it.purchase_price ?? 0) * Math.max(1, it.quantity_owned),
                   0
@@ -659,7 +709,7 @@ export default function InventoryPage() {
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {Object.entries(
-              items.reduce<Record<string, { spent: number; count: number }>>((acc, it) => {
+              spendingItems.reduce<Record<string, { spent: number; count: number }>>((acc, it) => {
                 const cat = it.category?.name ?? "Other";
                 if (!acc[cat]) acc[cat] = { spent: 0, count: 0 };
                 acc[cat].spent += Number(it.purchase_price ?? 0) * Math.max(1, it.quantity_owned);
@@ -743,13 +793,52 @@ export default function InventoryPage() {
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">Storage Location</label>
-                <input
+              <div className="sm:col-span-2">
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-medium text-slate-700">
+                    Storage Location *
+                  </label>
+                  {canManageInventory && (
+                    <button
+                      type="button"
+                      onClick={() => setShowNewLocationInput((prev) => !prev)}
+                      className="text-xs font-medium text-emerald-700 hover:underline"
+                    >
+                      {showNewLocationInput ? "Cancel new location" : "+ Add new location"}
+                    </button>
+                  )}
+                </div>
+                <select
+                  required
                   value={form.storage_location}
                   onChange={(e) => setForm({ ...form, storage_location: e.target.value })}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                >
+                  <option value="">Select storage location...</option>
+                  {storageLocations.map((loc) => (
+                    <option key={loc} value={loc}>
+                      {loc}
+                    </option>
+                  ))}
+                </select>
+                {canManageInventory && showNewLocationInput && (
+                  <div className="mt-2 flex gap-2">
+                    <input
+                      type="text"
+                      placeholder="e.g. Scout Hut Locker B"
+                      value={newLocationName}
+                      onChange={(e) => setNewLocationName(e.target.value)}
+                      className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddStorageLocation}
+                      className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800"
+                    >
+                      Add
+                    </button>
+                  </div>
+                )}
               </div>
               <div className="sm:col-span-2">
                 <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">

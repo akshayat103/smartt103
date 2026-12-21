@@ -21,7 +21,7 @@ export async function GET() {
     { data: waConn },
     { data: activity },
   ] = await Promise.all([
-    admin.from("inventory_items").select("quantity_owned, available_quantity, condition"),
+    admin.from("inventory_items").select("*"),
     admin
       .from("outings")
       .select("id, name, outing_type, start_date, end_date, location, status")
@@ -72,7 +72,10 @@ export async function GET() {
       .limit(8),
   ]);
 
-  const invList = items ?? [];
+  const invList = (items ?? []).filter(
+    (i: { is_archived?: boolean | null; notes?: string | null }) =>
+      !i.is_archived && !(i.notes ?? "").includes("[ARCHIVED]")
+  );
   const totalOwned = invList.reduce((acc, i) => acc + (i.quantity_owned ?? 0), 0);
   const totalAvailable = invList.reduce((acc, i) => acc + (i.available_quantity ?? 0), 0);
   const damagedCount = invList.filter((i) =>
