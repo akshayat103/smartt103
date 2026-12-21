@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Plus, Search, Wrench, Layers, Camera, HandHelping } from "lucide-react";
+import { Plus, Search, Wrench, Layers, Camera, HandHelping, Trash2, AlertTriangle } from "lucide-react";
 import {
   Badge,
   conditionBadgeVariant,
@@ -54,6 +54,16 @@ export default function InventoryPage() {
     notes: "",
   });
   const [alreadyInStorage, setAlreadyInStorage] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkCondition, setBulkCondition] = useState("good");
+  const [bulkLocation, setBulkLocation] = useState("");
+  const [bulkSubmitting, setBulkSubmitting] = useState(false);
+  const [archiveWarning, setArchiveWarning] = useState<
+    | { mode: "single"; item: InventoryItem }
+    | { mode: "bulk"; ids: string[] }
+    | null
+  >(null);
+  const [archiving, setArchiving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -88,6 +98,9 @@ export default function InventoryPage() {
       fetch("/api/settings").then((r) => r.json()),
     ]);
     setItems(itemsRes.items ?? []);
+    setSelectedIds((prev) =>
+      prev.filter((id) => (itemsRes.items ?? []).some((it: InventoryItem) => it.id === id))
+    );
     setCategories(catsRes.categories ?? []);
     const roles: RoleName[] = meRes.user?.roles ?? [];
     setCanManageInventory(hasAnyRole(roles, LEADERSHIP_ROLES));
@@ -141,6 +154,16 @@ export default function InventoryPage() {
     e.preventDefault();
     setError(null);
 
+    if (
+      !alreadyInStorage &&
+      (form.purchase_price.trim() === "" ||
+        Number.isNaN(Number(form.purchase_price)) ||
+        Number(form.purchase_price) < 0)
+    ) {
+      setError("Purchase price is required unless the item is marked as pre-bought.");
+      return;
+    }
+
     let primaryPhotoUrl: string | null = null;
     if (itemPhotoFile) {
       const fd = new FormData();
@@ -160,13 +183,12 @@ export default function InventoryPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         ...form,
-        category_id: form.category_id || null,
+        category_id: null,
+        already_in_storage: alreadyInStorage,
         quantity_owned: Number(form.quantity_owned),
         purchase_price: alreadyInStorage
           ? 0
-          : form.purchase_price
-          ? Number(form.purchase_price)
-          : null,
+          : Number(form.purchase_price),
         notes: alreadyInStorage ? "Already in storage (bought beforehand)" : undefined,
         photo_urls: primaryPhotoUrl ? [primaryPhotoUrl] : [],
       }),
@@ -212,6 +234,111 @@ export default function InventoryPage() {
       setCatForm({ name: "", parent_id: "" });
       loadData();
     }
+  }
+
+  function toggleSelectAll() {
+    if (selectedIds.length === items.length) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(items.map((it) => it.id));
+    }
+  }
+
+  function toggleSelectOne(id: string) {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  }
+
+  async function handleBulkCondition() {
+    if (selectedIds.length === 0) return;
+    setBulkSubmitting(true);
+    setError(null);
+    const res = await fetch("/api/inventory/bulk", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "update_condition",
+        item_ids: selectedIds,
+        condition: bulkCondition,
+      }),
+    });
+    const data = await res.json();
+    setBulkSubmitting(false);
+    if (!res.ok) {
+      setError(data.error || "Failed to update status");
+      return;
+    }
+    setNotice(`Updated status for ${selectedIds.length} item(s).`);
+    setSelectedIds([]);
+    loadData();
+  }
+
+  async function handleBulkLocation() {
+    if (selectedIds.length === 0) return;
+    setBulkSubmitting(true);
+    setError(null);
+    const res = await fetch("/api/inventory/bulk", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "move_location",
+        item_ids: selectedIds,
+        storage_location: bulkLocation,
+      }),
+    });
+    const data = await res.json();
+    setBulkSubmitting(false);
+    if (!res.ok) {
+      setError(data.error || "Failed to move location");
+      return;
+    }
+    setNotice(`Moved ${selectedIds.length} item(s) to "${bulkLocation || "Unassigned"}".`);
+    setBulkLocation("");
+    setSelectedIds([]);
+    loadData();
+  }
+
+  async function handleConfirmArchive() {
+    if (!archiveWarning) return;
+    setArchiving(true);
+    setError(null);
+    if (archiveWarning.mode === "single") {
+      const res = await fetch(`/api/inventory/${archiveWarning.item.id}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      setArchiving(false);
+      if (!res.ok) {
+        setError(data.error || "Failed to remove gear");
+        return;
+      }
+      setNotice(
+        `Archived "${archiveWarning.item.name}" and removed it from the lend list.`
+      );
+      setSelectedIds((prev) => prev.filter((id) => id !== archiveWarning.item.id));
+    } else {
+      const res = await fetch("/api/inventory/bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "archive",
+          item_ids: archiveWarning.ids,
+        }),
+      });
+      const data = await res.json();
+      setArchiving(false);
+      if (!res.ok) {
+        setError(data.error || "Failed to remove selected gear");
+        return;
+      }
+      setNotice(
+        `Archived ${archiveWarning.ids.length} item(s) and removed them from the lend list.`
+      );
+      setSelectedIds([]);
+    }
+    setArchiveWarning(null);
+    loadData();
   }
 
   return (
@@ -317,6 +444,71 @@ export default function InventoryPage() {
         <div className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>
       )}
 
+      {canManageInventory && selectedIds.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs">
+          <div className="font-semibold text-emerald-900">
+            {selectedIds.length} item{selectedIds.length === 1 ? "" : "s"} selected
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1">
+              <select
+                value={bulkCondition}
+                onChange={(e) => setBulkCondition(e.target.value)}
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+              >
+                <option value="new">New</option>
+                <option value="good">Good</option>
+                <option value="fair">Fair</option>
+                <option value="needs_repair">Needs repair</option>
+                <option value="damaged">Damaged</option>
+                <option value="retired">Retired</option>
+              </select>
+              <button
+                type="button"
+                disabled={bulkSubmitting}
+                onClick={handleBulkCondition}
+                className="rounded-lg bg-slate-800 px-2.5 py-1.5 font-medium text-white hover:bg-slate-900 disabled:opacity-50"
+              >
+                Change Status
+              </button>
+            </div>
+            <div className="flex items-center gap-1">
+              <input
+                type="text"
+                placeholder="New location..."
+                value={bulkLocation}
+                onChange={(e) => setBulkLocation(e.target.value)}
+                className="w-36 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+              />
+              <button
+                type="button"
+                disabled={bulkSubmitting}
+                onClick={handleBulkLocation}
+                className="rounded-lg bg-slate-800 px-2.5 py-1.5 font-medium text-white hover:bg-slate-900 disabled:opacity-50"
+              >
+                Move Location
+              </button>
+            </div>
+            <button
+              type="button"
+              disabled={bulkSubmitting}
+              onClick={() => setArchiveWarning({ mode: "bulk", ids: selectedIds })}
+              className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1.5 font-medium text-white hover:bg-rose-700 disabled:opacity-50"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Remove Selected
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedIds([])}
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-700 hover:bg-slate-50"
+            >
+              Clear
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Inventory Table */}
       {loading ? (
         <div className="space-y-2 animate-pulse">
@@ -334,6 +526,16 @@ export default function InventoryPage() {
           <table className="min-w-full divide-y divide-slate-200 text-sm">
             <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
               <tr>
+                {canManageInventory && (
+                  <th className="w-10 px-4 py-3">
+                    <input
+                      type="checkbox"
+                      checked={items.length > 0 && selectedIds.length === items.length}
+                      onChange={toggleSelectAll}
+                      aria-label="Select all gear"
+                    />
+                  </th>
+                )}
                 <th className="px-4 py-3">Item</th>
                 <th className="px-4 py-3">Category</th>
                 <th className="px-4 py-3">Available / Owned</th>
@@ -345,8 +547,19 @@ export default function InventoryPage() {
             <tbody className="divide-y divide-slate-100">
               {items.map((item) => {
                 const thumbUrl = resolveStorageUrl(item.photo_urls?.[0]);
+                const isSelected = selectedIds.includes(item.id);
                 return (
-                <tr key={item.id} className="hover:bg-slate-50">
+                <tr key={item.id} className={`hover:bg-slate-50 ${isSelected ? "bg-emerald-50/40" : ""}`}>
+                  {canManageInventory && (
+                    <td className="px-4 py-3">
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => toggleSelectOne(item.id)}
+                        aria-label={`Select ${item.name}`}
+                      />
+                    </td>
+                  )}
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
                       {thumbUrl ? (
@@ -409,6 +622,16 @@ export default function InventoryPage() {
                       >
                         History ({item.units?.length ?? 0})
                       </button>
+                      {canManageInventory && (
+                        <button
+                          type="button"
+                          onClick={() => setArchiveWarning({ mode: "single", item })}
+                          className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:underline"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Remove
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -481,21 +704,6 @@ export default function InventoryPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700">Category</label>
-                <select
-                  value={form.category_id}
-                  onChange={(e) => setForm({ ...form, category_id: e.target.value })}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                >
-                  <option value="">Select category</option>
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
                 <label className="block text-xs font-medium text-slate-700">Quantity Owned</label>
                 <input
                   type="number"
@@ -555,10 +763,14 @@ export default function InventoryPage() {
               </div>
               {!alreadyInStorage && (
                 <div>
-                  <label className="block text-xs font-medium text-slate-700">Purchase Price ($)</label>
+                  <label className="block text-xs font-medium text-slate-700">
+                    Purchase Price ($) *
+                  </label>
                   <input
                     type="number"
                     step="0.01"
+                    min={0}
+                    required
                     value={form.purchase_price}
                     onChange={(e) => setForm({ ...form, purchase_price: e.target.value })}
                     className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
@@ -877,6 +1089,48 @@ export default function InventoryPage() {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Archive / Remove Gear Warning Modal */}
+      {archiveWarning && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="rounded-full bg-rose-100 p-2 text-rose-600">
+                <AlertTriangle className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-lg font-bold text-slate-900">
+                  {archiveWarning.mode === "single"
+                    ? `Remove "${archiveWarning.item.name}"?`
+                    : `Remove ${archiveWarning.ids.length} selected gear item(s)?`}
+                </h3>
+                <p className="mt-1 text-sm text-slate-600">
+                  Warning: Removing gear will mark it as <strong>archived</strong> and remove it
+                  from the active inventory and lend list.
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setArchiveWarning(null)}
+                disabled={archiving}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmArchive}
+                disabled={archiving}
+                className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-medium text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                {archiving ? "Archiving..." : "Yes, Remove & Archive"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

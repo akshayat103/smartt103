@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Plus, ExternalLink, HeartHandshake } from "lucide-react";
+import { Plus, ExternalLink, HeartHandshake, Trash2 } from "lucide-react";
 import { Badge, EmptyState, UserTag, type UserSummary } from "@/components/ui";
 
 interface WishlistItem {
@@ -38,7 +38,10 @@ export default function WishlistPage() {
   });
 
   const [canManageWishlist, setCanManageWishlist] = useState(false);
+  const [canRemoveWishlist, setCanRemoveWishlist] = useState(false);
   const [canCommitWishlist, setCanCommitWishlist] = useState(false);
+  const [removeTarget, setRemoveTarget] = useState<WishlistItem | null>(null);
+  const [removing, setRemoving] = useState(false);
 
   async function load() {
     setLoading(true);
@@ -52,6 +55,11 @@ export default function WishlistPage() {
     setCanManageWishlist(
       roles.some((r: string) =>
         ["super_admin", "troop_admin", "scoutmaster", "quartermaster", "committee_member"].includes(r)
+      )
+    );
+    setCanRemoveWishlist(
+      roles.some((r: string) =>
+        ["super_admin", "troop_admin", "scoutmaster", "quartermaster"].includes(r)
       )
     );
     setCanCommitWishlist(
@@ -98,6 +106,23 @@ export default function WishlistPage() {
       setError(data.error || "Could not commit");
       return;
     }
+    load();
+  }
+
+  async function handleConfirmRemove() {
+    if (!removeTarget) return;
+    setRemoving(true);
+    setError(null);
+    const res = await fetch(`/api/wishlist/${removeTarget.id}`, {
+      method: "DELETE",
+    });
+    const data = await res.json();
+    setRemoving(false);
+    if (!res.ok) {
+      setError(data.error || "Failed to remove wishlist item");
+      return;
+    }
+    setRemoveTarget(null);
     load();
   }
 
@@ -221,24 +246,36 @@ export default function WishlistPage() {
                             <span />
                           )}
 
-                          {remaining > 0 && canCommitWishlist ? (
-                            <button
-                              type="button"
-                              onClick={() => handleCommit(w.id)}
-                              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800"
-                            >
-                              <HeartHandshake className="h-3.5 w-3.5" />
-                              Commit to Buy (1)
-                            </button>
-                          ) : remaining === 0 ? (
-                            <span className="text-xs font-medium text-emerald-700">
-                              Fully committed
-                            </span>
-                          ) : (
-                            <span className="text-xs text-slate-500">
-                              {remaining} needed
-                            </span>
-                          )}
+                          <div className="flex items-center gap-2">
+                            {canRemoveWishlist && (
+                              <button
+                                type="button"
+                                onClick={() => setRemoveTarget(w)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                Remove
+                              </button>
+                            )}
+                            {remaining > 0 && canCommitWishlist ? (
+                              <button
+                                type="button"
+                                onClick={() => handleCommit(w.id)}
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800"
+                              >
+                                <HeartHandshake className="h-3.5 w-3.5" />
+                                Commit to Buy (1)
+                              </button>
+                            ) : remaining === 0 ? (
+                              <span className="text-xs font-medium text-emerald-700">
+                                Fully committed
+                              </span>
+                            ) : (
+                              <span className="text-xs text-slate-500">
+                                {remaining} needed
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
                     );
@@ -247,6 +284,37 @@ export default function WishlistPage() {
               </section>
             );
           })}
+        </div>
+      )}
+
+      {removeTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl space-y-4">
+            <h3 className="text-lg font-bold text-slate-900">Remove Wishlist Item</h3>
+            <p className="text-sm text-slate-600">
+              Warning: Are you sure you want to remove{" "}
+              <span className="font-semibold text-slate-900">{removeTarget.item_name}</span> from
+              the troop wishlist? This action cannot be undone.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setRemoveTarget(null)}
+                disabled={removing}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmRemove}
+                disabled={removing}
+                className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-medium text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                {removing ? "Removing..." : "Remove Item"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

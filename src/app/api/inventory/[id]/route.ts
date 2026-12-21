@@ -108,17 +108,51 @@ export async function DELETE(
 
   const { id } = await context.params;
   const admin = createAdminClient();
-  const { error } = await admin.from("inventory_items").delete().eq("id", id);
+  const { data: existing } = await admin
+    .from("inventory_items")
+    .select("id, name, notes")
+    .eq("id", id)
+    .single();
+
+  if (!existing) {
+    return NextResponse.json({ error: "Item not found" }, { status: 404 });
+  }
+
+  const { error } = await admin
+    .from("inventory_items")
+    .update({
+      is_archived: true,
+      archived_at: new Date().toISOString(),
+      archived_by: auth.ctx.user.id,
+      condition: "retired",
+      available_quantity: 0,
+    })
+    .eq("id", id);
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    // Fallback if migration 006 hasn't been applied yet
+    const nextNotes = existing.notes?.includes("[ARCHIVED]")
+      ? existing.notes
+      : `[ARCHIVED] ${existing.notes ?? ""}`.trim();
+    const { error: fbErr } = await admin
+      .from("inventory_items")
+      .update({
+        condition: "retired",
+        available_quantity: 0,
+        notes: nextNotes,
+      })
+      .eq("id", id);
+    if (fbErr) {
+      return NextResponse.json({ error: fbErr.message }, { status: 500 });
+    }
   }
 
   await recordAuditLog({
     actorId: auth.ctx.user.id,
-    action: "inventory.delete",
+    action: "inventory.archive",
     entityType: "inventory_item",
     entityId: id,
+    oldValues: { name: existing.name },
   });
 
   return NextResponse.json({ success: true });

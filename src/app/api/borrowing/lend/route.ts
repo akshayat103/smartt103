@@ -38,12 +38,17 @@ export async function POST(request: Request) {
   const admin = createAdminClient();
   const { data: item, error: itemErr } = await admin
     .from("inventory_items")
-    .select("id, name, available_quantity, condition")
+    .select("*")
     .eq("id", input.item_id)
     .single();
 
-  if (itemErr || !item) {
-    return NextResponse.json({ error: "Item not found" }, { status: 404 });
+  if (
+    itemErr ||
+    !item ||
+    (item as { is_archived?: boolean | null }).is_archived ||
+    (item.notes ?? "").includes("[ARCHIVED]")
+  ) {
+    return NextResponse.json({ error: "Item not found or archived" }, { status: 404 });
   }
 
   if (item.available_quantity < input.quantity) {

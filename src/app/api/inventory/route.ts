@@ -13,6 +13,7 @@ export async function GET(request: Request) {
   const search = searchParams.get("search")?.trim() || "";
   const categoryId = searchParams.get("categoryId") || "";
   const condition = searchParams.get("condition") || "";
+  const includeArchived = searchParams.get("includeArchived") === "true";
 
   const admin = createAdminClient();
   let query = admin
@@ -35,7 +36,14 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  return NextResponse.json({ items: data ?? [] });
+  const visibleItems = includeArchived
+    ? data ?? []
+    : (data ?? []).filter(
+        (it: { is_archived?: boolean | null; notes?: string | null }) =>
+          !it.is_archived && !(it.notes ?? "").includes("[ARCHIVED]")
+      );
+
+  return NextResponse.json({ items: visibleItems });
 }
 
 export async function POST(request: Request) {
@@ -52,6 +60,13 @@ export async function POST(request: Request) {
   }
 
   const input = parsed.data;
+  const isPreBought = Boolean(body.already_in_storage);
+  if (!isPreBought && (input.purchase_price === null || input.purchase_price === undefined)) {
+    return NextResponse.json(
+      { error: "Purchase price is required unless the item is marked as pre-bought." },
+      { status: 400 }
+    );
+  }
   const availableQty =
     input.available_quantity !== undefined
       ? Math.min(input.available_quantity, input.quantity_owned)

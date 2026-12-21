@@ -65,6 +65,23 @@ export async function POST(request: Request) {
 
   const admin = createAdminClient();
 
+  const { data: targetItem } = await admin
+    .from("inventory_items")
+    .select("*")
+    .eq("id", input.item_id)
+    .single();
+
+  if (
+    !targetItem ||
+    (targetItem as { is_archived?: boolean | null }).is_archived ||
+    (targetItem.notes ?? "").includes("[ARCHIVED]")
+  ) {
+    return NextResponse.json(
+      { error: "This equipment is archived and cannot be requested." },
+      { status: 400 }
+    );
+  }
+
   if (input.direction === "troop_to_user") {
     const { data: avail, error: availErr } = await admin.rpc(
       "check_equipment_availability",
