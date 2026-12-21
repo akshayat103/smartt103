@@ -503,9 +503,6 @@ export default function OutingDetailPage() {
             <h2 className="text-2xl font-bold text-slate-900">{outing.name}</h2>
             <Badge variant="blue">{outing.outing_type}</Badge>
           </div>
-          <p className="mt-1 text-sm text-slate-600">
-            {outing.start_date} to {outing.end_date} • {outing.location || "Location TBD"}
-          </p>
         </div>
         <div className="no-print flex flex-wrap gap-2">
           <button
