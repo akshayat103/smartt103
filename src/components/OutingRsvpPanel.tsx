@@ -436,6 +436,18 @@ export function OutingRsvpPanel({
         }
       }
       if (
+        f.id === "scout_rank" ||
+        lower === "scout rank"
+      ) {
+        const leadershipChoice = (answers["leadership_role"] ?? "").trim();
+        return (
+          participantType === "scout" &&
+          Boolean(leadershipChoice) &&
+          leadershipChoice !== "None at all" &&
+          leadershipChoice !== "No"
+        );
+      }
+      if (
         f.id.includes("seat_belts") ||
         f.id.includes("vehicle_make_model_year") ||
         lower.includes("seat belt") ||
@@ -474,12 +486,14 @@ export function OutingRsvpPanel({
         f.id === "seat_belts" ||
         f.id === "vehicle_make_model_year" ||
         f.id === "leadership_role" ||
+        f.id === "scout_rank" ||
         lower.includes("scout name") ||
         lower === "email" ||
         lower.includes("emergency contact") ||
         lower.includes("seat belt") ||
         lower.includes("make / model / year") ||
-        lower.includes("patrol leader")
+        lower.includes("patrol leader") ||
+        lower === "scout rank"
       ) {
         return true;
       }

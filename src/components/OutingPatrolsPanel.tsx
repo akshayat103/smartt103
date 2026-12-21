@@ -11,6 +11,7 @@ interface ScoutOption {
   email: string;
   patrol_name: string | null;
   leadership_interest: string;
+  scout_rank?: string;
 }
 
 export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
@@ -116,15 +117,37 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
       }));
     }
 
-    const shuffled = [...scouts];
-    for (let i = shuffled.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-    }
+    const shuffleList = <T,>(arr: T[]) => {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    };
 
-    shuffled.forEach((s, idx) => {
+    const plCandidates = shuffleList(
+      scouts.filter((s) => s.leadership_interest.trim().toLowerCase() === "patrol leader")
+    );
+    const others = shuffleList(
+      scouts.filter((s) => s.leadership_interest.trim().toLowerCase() !== "patrol leader")
+    );
+
+    // Place Patrol Leader candidates in separate patrols first
+    plCandidates.forEach((s, idx) => {
       const target = basePatrols[idx % basePatrols.length];
       target.memberIds.push(s.id);
+    });
+
+    // Distribute remaining scouts to the patrol with fewest members
+    others.forEach((s) => {
+      let smallest = basePatrols[0];
+      for (const p of basePatrols) {
+        if (p.memberIds.length < smallest.memberIds.length) {
+          smallest = p;
+        }
+      }
+      smallest.memberIds.push(s.id);
     });
 
     setPatrols(basePatrols);
@@ -275,9 +298,14 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                     <span className="ml-1.5 text-[11px] text-slate-500">({s.email})</span>
                   )}
                 </div>
-                {s.leadership_interest && s.leadership_interest !== "No" && (
-                  <Badge variant="purple">{s.leadership_interest}</Badge>
-                )}
+                {s.leadership_interest &&
+                  s.leadership_interest !== "No" &&
+                  s.leadership_interest !== "None at all" && (
+                    <Badge variant="purple">
+                      {s.leadership_interest}
+                      {s.scout_rank ? ` (${s.scout_rank})` : ""}
+                    </Badge>
+                  )}
                 {canEdit && patrols.length > 0 && (
                   <select
                     aria-label={`Assign ${s.name} to patrol`}

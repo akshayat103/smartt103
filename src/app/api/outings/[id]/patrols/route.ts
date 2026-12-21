@@ -33,13 +33,21 @@ export async function GET(
   }
 
   const meta = parseOutingMeta(outing.notes);
-  const isAdmin = hasAnyRole(auth.ctx.roles, [
+  const canEditByRole = hasAnyRole(auth.ctx.roles, [
     "super_admin",
     "troop_admin",
     "scoutmaster",
+    "scout_leader",
+  ]);
+  const canViewLeadershipInterest = hasAnyRole(auth.ctx.roles, [
+    "super_admin",
+    "troop_admin",
+    "scoutmaster",
+    "quartermaster",
+    "scout_leader",
   ]);
   const isSpl = isUserOutingSpl(meta, auth.ctx.user);
-  const canEditPatrols = isAdmin || isSpl;
+  const canEditPatrols = canEditByRole || isSpl;
 
   const { data: participants } = await admin
     .from("outing_participants")
@@ -70,11 +78,15 @@ export async function GET(
     .filter((p) => p.participant_type === "scout")
     .map((p) => {
       let leadershipInterest = "";
+      let scoutRank = "";
       let scoutEmail = "";
       if (p.role && p.role.startsWith("{")) {
         try {
           const parsed = JSON.parse(p.role) as { answers?: Record<string, string> };
-          leadershipInterest = parsed.answers?.leadership_role ?? "";
+          if (canViewLeadershipInterest) {
+            leadershipInterest = parsed.answers?.leadership_role ?? "";
+            scoutRank = parsed.answers?.scout_rank ?? "";
+          }
           scoutEmail = parsed.answers?.scout_email ?? "";
         } catch {
           // ignore
@@ -88,6 +100,7 @@ export async function GET(
         email,
         patrol_name: p.patrol_name,
         leadership_interest: leadershipInterest,
+        scout_rank: scoutRank,
       };
     })
     // Outing-level SPLs do not need to be assigned to any patrol.
@@ -146,15 +159,16 @@ export async function PATCH(
   }
 
   const meta = parseOutingMeta(outing.notes);
-  const isAdmin = hasAnyRole(auth.ctx.roles, [
+  const canEditByRole = hasAnyRole(auth.ctx.roles, [
     "super_admin",
     "troop_admin",
     "scoutmaster",
+    "scout_leader",
   ]);
   const isSpl = isUserOutingSpl(meta, auth.ctx.user);
-  if (!isAdmin && !isSpl) {
+  if (!canEditByRole && !isSpl) {
     return NextResponse.json(
-      { error: "Forbidden: only SPL, Scoutmaster, or Admins can edit patrol assignments" },
+      { error: "Forbidden: only SPL, Scout Leader, Scoutmaster, or Admins can edit patrol assignments" },
       { status: 403 }
     );
   }

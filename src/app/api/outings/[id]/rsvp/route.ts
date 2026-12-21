@@ -311,6 +311,20 @@ export async function POST(
   ).trim();
   const participantType =
     body.participant_type === "adult" ? "adult" : "scout";
+  const answersObj = (body.answers ?? {}) as Record<string, string>;
+  const leadershipChoice = String(answersObj.leadership_role ?? "").trim();
+  if (
+    participantType === "scout" &&
+    leadershipChoice &&
+    leadershipChoice !== "None at all" &&
+    leadershipChoice !== "No" &&
+    !String(answersObj.scout_rank ?? "").trim()
+  ) {
+    return NextResponse.json(
+      { error: "Please select your Scout Rank when requesting a leadership opportunity." },
+      { status: 400 }
+    );
+  }
   const rsvpStatus =
     body.rsvp_status === "declined" ? "declined" : "confirmed";
   const patrolName = String(body.patrol_name ?? body.answers?.patrol ?? "").trim() || null;

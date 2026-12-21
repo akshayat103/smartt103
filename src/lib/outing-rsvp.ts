@@ -326,6 +326,21 @@ export const DEFAULT_RSVP_FIELDS: RsvpField[] = [
     ],
   },
   {
+    id: "scout_rank",
+    label: "Scout Rank",
+    type: "select",
+    required: false,
+    options: [
+      "Scout",
+      "Tenderfoot",
+      "Second Class",
+      "First Class",
+      "Star",
+      "Life",
+      "Eagle",
+    ],
+  },
+  {
     id: "sec_permission",
     label: "Parent Permission",
     type: "section",
