@@ -45,13 +45,6 @@ export default function InventoryPage() {
   } | null>(null);
   const [itemPhotoFile, setItemPhotoFile] = useState<File | null>(null);
   const [previewPhoto, setPreviewPhoto] = useState<{ url: string; title: string } | null>(null);
-  const [requestTarget, setRequestTarget] = useState<InventoryItem | null>(null);
-  const [requestForm, setRequestForm] = useState({
-    quantity: 1,
-    checkout_date: new Date().toISOString().slice(0, 10),
-    expected_return_date: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
-    purpose: "",
-  });
   const [lendTarget, setLendTarget] = useState<InventoryItem | null>(null);
   const [lendForm, setLendForm] = useState({
     borrower_name: "",
@@ -116,31 +109,6 @@ export default function InventoryPage() {
         inspections: res.item.inspections ?? [],
       });
     }
-  }
-
-  async function handleRequestGear(e: React.FormEvent) {
-    e.preventDefault();
-    if (!requestTarget) return;
-    setError(null);
-    const res = await fetch("/api/borrowing", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        item_id: requestTarget.id,
-        quantity: Number(requestForm.quantity),
-        direction: "troop_to_member",
-        checkout_date: requestForm.checkout_date,
-        expected_return_date: requestForm.expected_return_date,
-        purpose: requestForm.purpose || undefined,
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setError(data.error || "Failed to submit gear request");
-      return;
-    }
-    setRequestTarget(null);
-    setNotice(`Gear request submitted for ${requestTarget.name}.`);
   }
 
   async function handleLendGear(e: React.FormEvent) {
@@ -368,7 +336,6 @@ export default function InventoryPage() {
               <tr>
                 <th className="px-4 py-3">Item</th>
                 <th className="px-4 py-3">Category</th>
-                <th className="px-4 py-3">Tracking</th>
                 <th className="px-4 py-3">Available / Owned</th>
                 <th className="px-4 py-3">Condition</th>
                 <th className="px-4 py-3">Location</th>
@@ -421,11 +388,6 @@ export default function InventoryPage() {
                   </td>
                   <td className="px-4 py-3 text-slate-600">
                     {item.category?.name ?? "Uncategorized"}
-                  </td>
-                  <td className="px-4 py-3">
-                    <Badge variant={item.tracking_mode === "individual" ? "purple" : "slate"}>
-                      {item.tracking_mode}
-                    </Badge>
                   </td>
                   <td className="px-4 py-3 font-medium text-slate-900">
                     {item.available_quantity} / {item.quantity_owned}
@@ -819,91 +781,6 @@ export default function InventoryPage() {
               </div>
             )}
           </div>
-        </div>
-      )}
-
-      {/* Request Gear Modal */}
-      {requestTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <form
-            onSubmit={handleRequestGear}
-            className="w-full max-w-md space-y-4 rounded-xl bg-white p-6 shadow-xl"
-          >
-            <h3 className="text-lg font-bold text-slate-900">
-              Request Gear: {requestTarget.name}
-            </h3>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="col-span-2">
-                <label className="block text-xs font-medium text-slate-700">
-                  Quantity (Available: {requestTarget.available_quantity})
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={requestTarget.available_quantity}
-                  required
-                  value={requestForm.quantity}
-                  onChange={(e) =>
-                    setRequestForm({ ...requestForm, quantity: Number(e.target.value) })
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">Checkout Date</label>
-                <input
-                  type="date"
-                  required
-                  value={requestForm.checkout_date}
-                  onChange={(e) =>
-                    setRequestForm({ ...requestForm, checkout_date: e.target.value })
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">Return Date</label>
-                <input
-                  type="date"
-                  required
-                  value={requestForm.expected_return_date}
-                  onChange={(e) =>
-                    setRequestForm({ ...requestForm, expected_return_date: e.target.value })
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div className="col-span-2">
-                <label className="block text-xs font-medium text-slate-700">
-                  Purpose / Trip Name
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Yosemite Campout"
-                  value={requestForm.purpose}
-                  onChange={(e) =>
-                    setRequestForm({ ...requestForm, purpose: e.target.value })
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-            </div>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setRequestTarget(null)}
-                className="rounded-lg border border-slate-300 px-4 py-2 text-sm"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800"
-              >
-                Submit Request
-              </button>
-            </div>
-          </form>
         </div>
       )}
 

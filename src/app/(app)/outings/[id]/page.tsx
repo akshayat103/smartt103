@@ -68,6 +68,7 @@ export default function OutingDetailPage() {
   const [isOutingAdmin, setIsOutingAdmin] = useState(false);
   const [canManageEquipment, setCanManageEquipment] = useState(false);
   const [canRequestGear, setCanRequestGear] = useState(false);
+  const [isScoutOnly, setIsScoutOnly] = useState(false);
   const [reqForm, setReqForm] = useState({
     item_id: "",
     quantity: 1,
@@ -161,6 +162,14 @@ export default function OutingDetailPage() {
     const userRoles: RoleName[] = meRes.user?.roles ?? [];
     const canEditEquip = hasAnyRole(userRoles, LEADERSHIP_ROLES);
     setCanManageEquipment(canEditEquip);
+    const scoutOnly =
+      userRoles.length > 0 &&
+      userRoles.every((r) => r === "scout") &&
+      !Boolean(rsvpRes.canManageRsvp);
+    setIsScoutOnly(scoutOnly);
+    if (scoutOnly) {
+      setActiveTab((prev) => (prev === "equipment" || prev === "participants" ? "patrols" : prev));
+    }
     const canReq = hasPermission(userRoles, "borrowing.request");
     setCanRequestGear(canReq);
     if (canEditEquip || canReq) {
@@ -493,31 +502,35 @@ export default function OutingDetailPage() {
 
       {/* Outing Sub-Tabs */}
       <div className="no-print inline-flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1">
-        <button
-          type="button"
-          onClick={() => setActiveTab("equipment")}
-          className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-all ${
-            activeTab === "equipment"
-              ? "bg-white text-emerald-800 shadow-xs"
-              : "text-slate-600 hover:text-slate-900"
-          }`}
-        >
-          Equipment Checklist
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setActiveTab("participants");
-            load();
-          }}
-          className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-all ${
-            activeTab === "participants"
-              ? "bg-white text-emerald-800 shadow-xs"
-              : "text-slate-600 hover:text-slate-900"
-          }`}
-        >
-          Participants
-        </button>
+        {!isScoutOnly && (
+          <button
+            type="button"
+            onClick={() => setActiveTab("equipment")}
+            className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-all ${
+              activeTab === "equipment"
+                ? "bg-white text-emerald-800 shadow-xs"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            Equipment Checklist
+          </button>
+        )}
+        {!isScoutOnly && (
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("participants");
+              load();
+            }}
+            className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-all ${
+              activeTab === "participants"
+                ? "bg-white text-emerald-800 shadow-xs"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            Participants
+          </button>
+        )}
         <button
           type="button"
           onClick={() => setActiveTab("rsvp")}
@@ -638,18 +651,22 @@ export default function OutingDetailPage() {
                     <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                       <tr>
                         <th className="px-4 py-3">Scout Name</th>
-                        <th className="px-4 py-3">Email</th>
-                        <th className="px-4 py-3">Patrol</th>
-                        <th className="px-4 py-3">Leadership Role</th>
-                        <th className="px-4 py-3">Dietary Restrictions</th>
-                        <th className="px-4 py-3">Emergency Contact</th>
-                        <th className="px-4 py-3">Registered By</th>
+                        {!isScoutOnly && (
+                          <>
+                            <th className="px-4 py-3">Email</th>
+                            <th className="px-4 py-3">Patrol</th>
+                            <th className="px-4 py-3">Leadership Role</th>
+                            <th className="px-4 py-3">Dietary Restrictions</th>
+                            <th className="px-4 py-3">Emergency Contact</th>
+                            <th className="px-4 py-3">Registered By</th>
+                          </>
+                        )}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {scoutRows.length === 0 ? (
                         <tr>
-                          <td colSpan={7} className="px-4 py-6 text-center text-slate-500">
+                          <td colSpan={isScoutOnly ? 1 : 7} className="px-4 py-6 text-center text-slate-500">
                             No confirmed Scouts yet.
                           </td>
                         </tr>
@@ -661,42 +678,46 @@ export default function OutingDetailPage() {
                               <td className="px-4 py-3 font-medium text-slate-900">
                                 {s.participant_name}
                               </td>
-                              <td className="px-4 py-3 text-xs text-slate-600">
-                                {ans.scout_email || s.user?.email || "—"}
-                              </td>
-                              <td className="px-4 py-3 text-xs text-slate-600">
-                                {s.patrol_name || "Unassigned"}
-                              </td>
-                              <td className="px-4 py-3 text-xs text-slate-600">
-                                {ans.leadership_role || "—"}
-                              </td>
-                              <td className="px-4 py-3 text-xs text-slate-600">
-                                {ans.dietary_restrictions || "None"}
-                              </td>
-                              <td className="px-4 py-3 text-xs text-slate-600">
-                                {ans.emergency_contact_name
-                                  ? `${ans.emergency_contact_name}${
-                                      ans.emergency_contact_number
-                                        ? ` (${ans.emergency_contact_number})`
-                                        : ""
-                                    }`
-                                  : "—"}
-                              </td>
-                              <td
-                                className="px-4 py-3 text-xs text-slate-500"
-                                title={`Parent: ${
-                                  ans.parent_signature_name || s.user?.full_name || "—"
-                                } (${ans.parents_email || s.user?.email || "no email"})`}
-                              >
-                                <div className="font-medium text-slate-700">
-                                  {ans.parent_signature_name || s.user?.full_name || "—"}
-                                </div>
-                                {(ans.parents_email || s.user?.email) && (
-                                  <div className="text-[11px] text-slate-400">
-                                    {ans.parents_email || s.user?.email}
-                                  </div>
-                                )}
-                              </td>
+                              {!isScoutOnly && (
+                                <>
+                                  <td className="px-4 py-3 text-xs text-slate-600">
+                                    {ans.scout_email || s.user?.email || "—"}
+                                  </td>
+                                  <td className="px-4 py-3 text-xs text-slate-600">
+                                    {s.patrol_name || "Unassigned"}
+                                  </td>
+                                  <td className="px-4 py-3 text-xs text-slate-600">
+                                    {ans.leadership_role || "—"}
+                                  </td>
+                                  <td className="px-4 py-3 text-xs text-slate-600">
+                                    {ans.dietary_restrictions || "None"}
+                                  </td>
+                                  <td className="px-4 py-3 text-xs text-slate-600">
+                                    {ans.emergency_contact_name
+                                      ? `${ans.emergency_contact_name}${
+                                          ans.emergency_contact_number
+                                            ? ` (${ans.emergency_contact_number})`
+                                            : ""
+                                        }`
+                                      : "—"}
+                                  </td>
+                                  <td
+                                    className="px-4 py-3 text-xs text-slate-500"
+                                    title={`Parent: ${
+                                      ans.parent_signature_name || s.user?.full_name || "—"
+                                    } (${ans.parents_email || s.user?.email || "no email"})`}
+                                  >
+                                    <div className="font-medium text-slate-700">
+                                      {ans.parent_signature_name || s.user?.full_name || "—"}
+                                    </div>
+                                    {(ans.parents_email || s.user?.email) && (
+                                      <div className="text-[11px] text-slate-400">
+                                        {ans.parents_email || s.user?.email}
+                                      </div>
+                                    )}
+                                  </td>
+                                </>
+                              )}
                             </tr>
                           );
                         })
@@ -718,17 +739,21 @@ export default function OutingDetailPage() {
                     <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                       <tr>
                         <th className="px-4 py-3">Adult Name</th>
-                        <th className="px-4 py-3">Email</th>
-                        <th className="px-4 py-3">Attendance / Driving</th>
-                        <th className="px-4 py-3">Seat Belts (excl. driver)</th>
-                        <th className="px-4 py-3">Vehicle</th>
-                        <th className="px-4 py-3">Linked Scout</th>
+                        {!isScoutOnly && (
+                          <>
+                            <th className="px-4 py-3">Email</th>
+                            <th className="px-4 py-3">Attendance / Driving</th>
+                            <th className="px-4 py-3">Seat Belts (excl. driver)</th>
+                            <th className="px-4 py-3">Vehicle</th>
+                            <th className="px-4 py-3">Linked Scout</th>
+                          </>
+                        )}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {attendingParentRows.length === 0 ? (
                         <tr>
-                          <td colSpan={6} className="px-4 py-6 text-center text-slate-500">
+                          <td colSpan={isScoutOnly ? 1 : 6} className="px-4 py-6 text-center text-slate-500">
                             No confirmed Adults yet.
                           </td>
                         </tr>
@@ -736,15 +761,19 @@ export default function OutingDetailPage() {
                         attendingParentRows.map((a) => (
                           <tr key={a.id} className="hover:bg-slate-50/60">
                             <td className="px-4 py-3 font-medium text-slate-900">{a.name}</td>
-                            <td className="px-4 py-3 text-xs text-slate-600">
-                              {a.email || "—"}
-                            </td>
-                            <td className="px-4 py-3 text-xs text-slate-700">
-                              {a.drivingChoice}
-                            </td>
-                            <td className="px-4 py-3 text-xs text-slate-600">{a.seatBelts}</td>
-                            <td className="px-4 py-3 text-xs text-slate-600">{a.vehicle}</td>
-                            <td className="px-4 py-3 text-xs text-slate-500">{a.forScout}</td>
+                            {!isScoutOnly && (
+                              <>
+                                <td className="px-4 py-3 text-xs text-slate-600">
+                                  {a.email || "—"}
+                                </td>
+                                <td className="px-4 py-3 text-xs text-slate-700">
+                                  {a.drivingChoice}
+                                </td>
+                                <td className="px-4 py-3 text-xs text-slate-600">{a.seatBelts}</td>
+                                <td className="px-4 py-3 text-xs text-slate-600">{a.vehicle}</td>
+                                <td className="px-4 py-3 text-xs text-slate-500">{a.forScout}</td>
+                              </>
+                            )}
                           </tr>
                         ))
                       )}

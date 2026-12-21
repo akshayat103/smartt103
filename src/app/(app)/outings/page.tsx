@@ -53,6 +53,7 @@ export default function OutingsPage() {
     description: "",
     start_date: "",
     end_date: "",
+    rsvp_deadline: "",
     location: "",
     patrol_count: 2,
     expected_attendance: 20,
@@ -84,6 +85,9 @@ export default function OutingsPage() {
         ...form,
         patrol_count: Number(form.patrol_count),
         expected_attendance: Number(form.expected_attendance),
+        details: {
+          permissionSlipDeadline: form.rsvp_deadline,
+        },
       }),
     });
     const data = await res.json();
@@ -407,6 +411,20 @@ export default function OutingsPage() {
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
+              {
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-slate-700">
+                    Interest Form / RSVP Deadline *
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={form.rsvp_deadline}
+                    onChange={(e) => setForm({ ...form, rsvp_deadline: e.target.value })}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+              }
             </div>
             <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
               <input

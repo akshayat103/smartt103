@@ -12,7 +12,7 @@ import {
   ArrowUp,
   ArrowDown,
 } from "lucide-react";
-import { Badge, UserTag, type UserSummary } from "@/components/ui";
+import { Badge, ConfirmModal, UserTag, type UserSummary } from "@/components/ui";
 import {
   DEFAULT_RSVP_FIELDS,
   RSVP_TEMPLATE_PACKS,
@@ -101,6 +101,9 @@ export function OutingRsvpPanel({
 
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [rsvpDeadline, setRsvpDeadline] = useState<string>("");
+  const [pastDeadline, setPastDeadline] = useState(false);
+  const [showCancelConfirm, setShowCancelConfirm] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -113,6 +116,8 @@ export function OutingRsvpPanel({
       setSplCandidates(data.splCandidates ?? []);
       setCanManageRsvp(Boolean(data.canManageRsvp));
       setIsAdmin(Boolean(data.isAdmin));
+      setRsvpDeadline(data.rsvpDeadline ?? "");
+      setPastDeadline(Boolean(data.pastDeadline));
       setResponses(data.responses ?? []);
       const mine: RsvpResponseRow[] = data.myResponses ?? (data.myResponse ? [data.myResponse] : []);
       setMyResponses(mine);
@@ -152,9 +157,16 @@ export function OutingRsvpPanel({
     }
 
     const derivedName =
-      answers.scout_name?.trim() ||
-      answers[rsvpForm.fields.find((f) => f.label.toLowerCase().includes("scout name"))?.id ?? ""]?.trim() ||
-      "Member";
+      participantType === "adult"
+        ? answers.adult_name?.trim() ||
+          answers.parent_signature_name?.trim() ||
+          "Adult Member"
+        : answers.scout_name?.trim() ||
+          answers[
+            rsvpForm.fields.find((f) => f.label.toLowerCase().includes("scout name"))
+              ?.id ?? ""
+          ]?.trim() ||
+          "Member";
 
     setSubmitting(true);
     const res = await fetch(`/api/outings/${outingId}/rsvp`, {
@@ -193,7 +205,6 @@ export function OutingRsvpPanel({
   }
 
   function startAnotherScout() {
-    if (myResponses.length >= 3) return;
     setError(null);
     setNotice(null);
     setEditingResponseId(null);
@@ -221,6 +232,31 @@ export function OutingRsvpPanel({
     }
     setAnswers(prefilled);
     setCurrentStep(0);
+  }
+
+  async function handleCancelRegistration() {
+    if (!editingResponseId) return;
+    setError(null);
+    setNotice(null);
+    setSubmitting(true);
+    const res = await fetch(`/api/outings/${outingId}/rsvp`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "cancel",
+        response_id: editingResponseId,
+      }),
+    });
+    const data = await res.json();
+    setSubmitting(false);
+    setShowCancelConfirm(false);
+    if (!res.ok) {
+      setError(data.error || "Failed to cancel registration");
+      return;
+    }
+    setRsvpStatus("declined");
+    setNotice("Your registration has been cancelled.");
+    load();
   }
 
   async function saveManageSettings(
@@ -375,10 +411,6 @@ export function OutingRsvpPanel({
       pages.push(currentPage);
     }
 
-    const safeStep = Math.min(currentStep, pages.length - 1);
-    const activePage = pages[safeStep];
-    const isLastStep = safeStep === pages.length - 1;
-
     const drivingField = rsvpForm.fields.find(
       (f) =>
         f.id.includes("attending_driving_choice") ||
@@ -389,6 +421,20 @@ export function OutingRsvpPanel({
 
     function isFieldVisible(f: RsvpField): boolean {
       const lower = f.label.toLowerCase();
+      if (participantType === "adult") {
+        if (
+          f.id === "scout_name" ||
+          f.id === "scout_email" ||
+          f.id === "leadership_role" ||
+          f.id === "parent_signature_name" ||
+          lower.includes("scout name") ||
+          lower === "email" ||
+          lower.includes("patrol leader") ||
+          lower.includes("parent name")
+        ) {
+          return false;
+        }
+      }
       if (
         f.id.includes("seat_belts") ||
         f.id.includes("vehicle_make_model_year") ||
@@ -400,8 +446,26 @@ export function OutingRsvpPanel({
       return true;
     }
 
+    const visiblePages = pages.filter((pg) => {
+      if (
+        participantType === "adult" &&
+        pg.title.toLowerCase().includes("parent permission")
+      ) {
+        return false;
+      }
+      return pg.fields.some((f) => isFieldVisible(f));
+    });
+    const activePages = visiblePages.length > 0 ? visiblePages : pages;
+    const activeSafeStep = Math.min(currentStep, activePages.length - 1);
+    const activePageFinal = activePages[activeSafeStep];
+    const isLastStepFinal = activeSafeStep === activePages.length - 1;
+
     function isFieldRequired(f: RsvpField): boolean {
+      if (!isFieldVisible(f)) return false;
       const lower = f.label.toLowerCase();
+      if (participantType === "adult" && f.id === "adult_name") {
+        return true;
+      }
       if (
         f.id === "scout_name" ||
         f.id === "scout_email" ||
@@ -438,29 +502,34 @@ export function OutingRsvpPanel({
     }
 
     function handleNext() {
-      const errMsg = validatePage(activePage.fields);
+      const errMsg = validatePage(activePageFinal.fields);
       if (errMsg) {
         setError(errMsg);
         return;
       }
       setError(null);
-      setCurrentStep((s) => Math.min(s + 1, pages.length - 1));
+      setCurrentStep((s) => Math.min(s + 1, activePages.length - 1));
     }
 
     return (
       <div className="mx-auto w-full max-w-3xl space-y-4">
+        {pastDeadline && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+            <strong>Registration Deadline Passed ({rsvpDeadline}):</strong> You can no longer submit or re-register through this form. If you need to register, please contact the SPL of this event.
+          </div>
+        )}
         {myResponses.length > 0 && (
           <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h4 className="text-sm font-bold text-slate-900">
-                  My Family&apos;s RSVPs ({myResponses.length} / 3)
+                  My Family&apos;s RSVPs ({myResponses.length})
                 </h4>
                 <p className="text-xs text-slate-500">
-                  Select a Scout to edit their RSVP, or register another Scout (up to 3 total).
+                  Select a Scout to view or edit their RSVP, or register another Scout.
                 </p>
               </div>
-              {myResponses.length < 3 && (
+              {!pastDeadline && (
                 <button
                   type="button"
                   onClick={startAnotherScout}
@@ -512,24 +581,24 @@ export function OutingRsvpPanel({
             )}
           </div>
           <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">
-            Step {safeStep + 1} of {pages.length}
+            Step {activeSafeStep + 1} of {activePages.length}
           </span>
         </div>
 
         {/* Step progress bar */}
         <div className="flex gap-1.5">
-          {pages.map((p, idx) => (
+          {activePages.map((p, idx) => (
             <button
               key={idx}
               type="button"
               onClick={() => {
-                if (idx <= safeStep) {
+                if (idx <= activeSafeStep) {
                   setError(null);
                   setCurrentStep(idx);
                 }
               }}
               className={`h-1.5 flex-1 rounded-full transition-colors ${
-                idx <= safeStep ? "bg-emerald-700" : "bg-slate-200"
+                idx <= activeSafeStep ? "bg-emerald-700" : "bg-slate-200"
               }`}
               title={p.title}
             />
@@ -537,10 +606,10 @@ export function OutingRsvpPanel({
         </div>
 
         <div className="rounded-lg bg-slate-50 p-4 space-y-1">
-          <h4 className="text-sm font-bold text-slate-900">{activePage.title}</h4>
-          {activePage.helperText && (
+          <h4 className="text-sm font-bold text-slate-900">{activePageFinal.title}</h4>
+          {activePageFinal.helperText && (
             <p className="text-xs leading-relaxed text-slate-600 whitespace-pre-wrap">
-              {activePage.helperText}
+              {activePageFinal.helperText}
             </p>
           )}
         </div>
@@ -553,7 +622,7 @@ export function OutingRsvpPanel({
         )}
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          {safeStep === 0 && (
+          {activeSafeStep === 0 && (
             <div className="sm:col-span-2">
               <label className="block text-xs font-medium text-slate-700">
                 Participant Type *
@@ -569,7 +638,7 @@ export function OutingRsvpPanel({
             </div>
           )}
 
-          {activePage.fields.filter(isFieldVisible).map((field) => {
+          {activePageFinal.fields.filter(isFieldVisible).map((field) => {
             const required = isFieldRequired(field);
             return (
             <div
@@ -627,20 +696,37 @@ export function OutingRsvpPanel({
           })}
         </div>
 
-        <div className="flex items-center justify-between border-t border-slate-100 pt-4">
-          <button
-            type="button"
-            disabled={safeStep === 0}
-            onClick={() => {
-              setError(null);
-              setCurrentStep((s) => Math.max(0, s - 1));
-            }}
-            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
-          >
-            &larr; Back
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={activeSafeStep === 0}
+              onClick={() => {
+                setError(null);
+                setCurrentStep((s) => Math.max(0, s - 1));
+              }}
+              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+            >
+              &larr; Back
+            </button>
+            {editingResponseId && rsvpStatus === "confirmed" && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (pastDeadline) {
+                    setShowCancelConfirm(true);
+                  } else {
+                    handleCancelRegistration();
+                  }
+                }}
+                className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 hover:bg-rose-100"
+              >
+                Cancel Registration
+              </button>
+            )}
+          </div>
 
-          {!isLastStep ? (
+          {!isLastStepFinal ? (
             <button
               type="button"
               onClick={handleNext}
@@ -648,7 +734,7 @@ export function OutingRsvpPanel({
             >
               Next &rarr;
             </button>
-          ) : (
+          ) : !pastDeadline ? (
             <button
               type="submit"
               disabled={submitting}
@@ -656,9 +742,19 @@ export function OutingRsvpPanel({
             >
               {submitting ? "Saving..." : "Submit RSVP"}
             </button>
-          )}
+          ) : null}
         </div>
       </form>
+
+      <ConfirmModal
+        open={showCancelConfirm}
+        danger
+        title="Cancel Registration After Deadline?"
+        message="The registration deadline has passed. If you cancel your registration now, you will NOT be able to sign up again through this form and will have to contact the SPL of this event to register again."
+        confirmLabel="Yes, Cancel Registration"
+        onCancel={() => setShowCancelConfirm(false)}
+        onConfirm={handleCancelRegistration}
+      />
       </div>
     );
   }

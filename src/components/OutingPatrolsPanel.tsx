@@ -95,6 +95,42 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
     );
   }
 
+  function handleRandomizePatrols() {
+    if (scouts.length === 0) return;
+    let basePatrols = patrols;
+    if (basePatrols.length === 0) {
+      const count = Math.max(1, Math.min(10, patrolCountInput || 2));
+      basePatrols = Array.from({ length: count }, (_, idx) => ({
+        id: `patrol-${Date.now()}-${idx + 1}`,
+        name: `Patrol ${idx + 1}`,
+        memberIds: [],
+        patrolLeaderId: null,
+        assistantPatrolLeaderId: null,
+      }));
+    } else {
+      basePatrols = basePatrols.map((p) => ({
+        ...p,
+        memberIds: [],
+        patrolLeaderId: null,
+        assistantPatrolLeaderId: null,
+      }));
+    }
+
+    const shuffled = [...scouts];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+
+    shuffled.forEach((s, idx) => {
+      const target = basePatrols[idx % basePatrols.length];
+      target.memberIds.push(s.id);
+    });
+
+    setPatrols(basePatrols);
+    setNotice("Scouts randomly distributed into patrols. Click Save Patrol Assignments to publish.");
+  }
+
   async function handleSave() {
     setSaving(true);
     setError(null);
@@ -165,6 +201,14 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
             >
               Create / Update Patrols
             </button>
+            <button
+              type="button"
+              onClick={handleRandomizePatrols}
+              disabled={scouts.length === 0}
+              className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+            >
+              Randomize Patrols
+            </button>
           </div>
           <button
             type="button"
@@ -232,7 +276,7 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                   )}
                 </div>
                 {s.leadership_interest && s.leadership_interest !== "No" && (
-                  <Badge variant="purple">Interest: {s.leadership_interest}</Badge>
+                  <Badge variant="purple">{s.leadership_interest}</Badge>
                 )}
                 {canEdit && patrols.length > 0 && (
                   <select

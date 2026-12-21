@@ -2,22 +2,27 @@ import { NextResponse } from "next/server";
 import { requireApiAuth } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ADMIN_ROLES, hasAnyRole } from "@/lib/rbac";
-import { isUserOutingSpl, parseOutingMeta, serializeOutingMeta } from "@/lib/outing-rsvp";
-import {
-  syncOutingNormalizedData,
-  syncParticipantNormalizedData,
-} from "@/lib/outing-db-sync";
+import { parseOutingMeta, serializeOutingMeta } from "@/lib/outing-rsvp";
 import { recordAuditLog } from "@/lib/audit";
+
+function isPastDeadline(deadlineStr?: string | null): boolean {
+  if (!deadlineStr) return false;
+  const trimmed = deadlineStr.trim();
+  if (!trimmed || trimmed.toLowerCase() === "tbd") return false;
+  // If YYYY-MM-DD, treat end of that day (23:59:59) as deadline
+  const parsed = /^\d{4}-\d{2}-\d{2}$/.test(trimmed)
+    ? new Date(`${trimmed}T23:59:59`)
+    : new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) return false;
+  return Date.now() > parsed.getTime();
+}
 
 async function getOutingAndPermissions(
   outingId: string,
-  user: {
-    id: string;
-    email: string;
-    full_name?: string | null;
-    view_as_role?: string | null;
-  },
-  roles: string[]
+  userId: string,
+  userEmail: string,
+  roles: string[],
+  viewAsRole?: string | null
 ) {
   const admin = createAdminClient();
   const { data: outing, error } = await admin
@@ -33,7 +38,11 @@ async function getOutingAndPermissions(
     "troop_admin",
     "scoutmaster",
   ]);
-  const isSpl = isUserOutingSpl(meta, user);
+  const emailMatch = (meta.splEmails ?? []).some(
+    (e) => e.trim().toLowerCase() === userEmail.trim().toLowerCase()
+  );
+  const idMatch = meta.splUserIds.includes(userId);
+  const isSpl = (!viewAsRole || viewAsRole === "scout_leader") && (idMatch || emailMatch);
   return { admin, outing, meta, isAdmin, isSpl };
 }
 
@@ -47,8 +56,10 @@ export async function GET(
   const { id: outingId } = await context.params;
   const info = await getOutingAndPermissions(
     outingId,
-    auth.ctx.user,
-    auth.ctx.roles
+    auth.ctx.user.id,
+    auth.ctx.user.email,
+    auth.ctx.roles,
+    auth.ctx.user.view_as_role
   );
   if (!info) {
     return NextResponse.json({ error: "Outing not found" }, { status: 404 });
@@ -70,7 +81,7 @@ export async function GET(
   if (canManageRsvp) {
     const { data: allRows } = await admin
       .from("outing_participants")
-      .select("*, user:users!outing_participants_user_id_fkey(id, full_name, email, dashboard_preferences)")
+      .select("*, user:users(id, full_name, email, dashboard_preferences)")
       .eq("outing_id", outingId)
       .order("created_at", { ascending: false });
     responses = allRows ?? [];
@@ -134,10 +145,14 @@ export async function GET(
     }
   }
 
+  const pastDeadline = isPastDeadline(meta.details.permissionSlipDeadline);
+
   return NextResponse.json({
     rsvpForm: meta.rsvpForm,
     splUserIds: meta.splUserIds,
     splEmails: meta.splEmails ?? [],
+    rsvpDeadline: meta.details.permissionSlipDeadline ?? "",
+    pastDeadline,
     canManageRsvp,
     isAdmin,
     myResponse: myResponses[0] ?? null,
@@ -157,8 +172,10 @@ export async function PATCH(
   const { id: outingId } = await context.params;
   const info = await getOutingAndPermissions(
     outingId,
-    auth.ctx.user,
-    auth.ctx.roles
+    auth.ctx.user.id,
+    auth.ctx.user.email,
+    auth.ctx.roles,
+    auth.ctx.user.view_as_role
   );
   if (!info) {
     return NextResponse.json({ error: "Outing not found" }, { status: 404 });
@@ -214,8 +231,6 @@ export async function PATCH(
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  await syncOutingNormalizedData(admin, outingId, meta);
-
   await recordAuditLog({
     actorId: auth.ctx.user.id,
     action: "outing.rsvp_config.update",
@@ -240,22 +255,57 @@ export async function POST(
   const { id: outingId } = await context.params;
   const info = await getOutingAndPermissions(
     outingId,
-    auth.ctx.user,
-    auth.ctx.roles
+    auth.ctx.user.id,
+    auth.ctx.user.email,
+    auth.ctx.roles,
+    auth.ctx.user.view_as_role
   );
   if (!info) {
     return NextResponse.json({ error: "Outing not found" }, { status: 404 });
   }
 
   const { admin, meta } = info;
-  if (!meta.rsvpForm.enabled) {
+  const pastDeadline = isPastDeadline(meta.details.permissionSlipDeadline);
+  const body = await request.json();
+  const action = String(body.action ?? "submit");
+
+  if (!meta.rsvpForm.enabled && action !== "cancel") {
     return NextResponse.json(
       { error: "RSVP form is not open for this outing yet" },
       { status: 400 }
     );
   }
 
-  const body = await request.json();
+  const responseId = body.response_id ? String(body.response_id) : null;
+
+  if (action === "cancel") {
+    if (!responseId) {
+      return NextResponse.json({ error: "response_id is required to cancel" }, { status: 400 });
+    }
+    const { data: cancelled, error: cancelErr } = await admin
+      .from("outing_participants")
+      .update({ rsvp_status: "declined" })
+      .eq("id", responseId)
+      .eq("outing_id", outingId)
+      .eq("user_id", auth.ctx.user.id)
+      .select("*")
+      .single();
+    if (cancelErr) {
+      return NextResponse.json({ error: cancelErr.message }, { status: 500 });
+    }
+    return NextResponse.json({ response: cancelled });
+  }
+
+  if (pastDeadline) {
+    return NextResponse.json(
+      {
+        error:
+          "The interest form deadline has passed. You can no longer submit or re-register — please contact the event SPL.",
+      },
+      { status: 400 }
+    );
+  }
+
   const participantName = String(
     body.participant_name || auth.ctx.user.full_name || "Member"
   ).trim();
@@ -269,8 +319,6 @@ export async function POST(
     submitted_at: new Date().toISOString(),
   });
 
-  const responseId = body.response_id ? String(body.response_id) : null;
-
   const { data: userRows } = await admin
     .from("outing_participants")
     .select("id")
@@ -281,13 +329,6 @@ export async function POST(
   const targetRow = responseId
     ? existingList.find((r) => r.id === responseId)
     : null;
-
-  if (!targetRow && existingList.length >= 3) {
-    return NextResponse.json(
-      { error: "Maximum of 3 Scout RSVPs per parent account for an outing." },
-      { status: 400 }
-    );
-  }
 
   let saved;
   if (targetRow) {
@@ -321,16 +362,6 @@ export async function POST(
       .single();
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     saved = data;
-  }
-
-  if (saved?.id) {
-    await syncParticipantNormalizedData(
-      admin,
-      saved.id,
-      auth.ctx.user.id,
-      participantType,
-      (body.answers ?? {}) as Record<string, unknown>
-    );
   }
 
   await recordAuditLog({

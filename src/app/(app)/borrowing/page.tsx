@@ -33,6 +33,7 @@ export default function BorrowingPage() {
   const [requests, setRequests] = useState<BorrowReq[]>([]);
   const [records, setRecords] = useState<BorrowRec[]>([]);
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
+  const [outings, setOutings] = useState<Array<{ id: string; name: string; start_date: string }>>([]);
   const [showModal, setShowModal] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState({
@@ -46,13 +47,15 @@ export default function BorrowingPage() {
   });
 
   async function load() {
-    const [bRes, invRes] = await Promise.all([
+    const [bRes, invRes, outRes] = await Promise.all([
       fetch("/api/borrowing").then((r) => r.json()),
       fetch("/api/inventory").then((r) => r.json()),
+      fetch("/api/outings").then((r) => r.json()),
     ]);
     setRequests(bRes.requests ?? []);
     setRecords(bRes.records ?? []);
     setInventory(invRes.items ?? []);
+    setOutings(outRes.outings ?? []);
   }
 
   useEffect(() => {
@@ -320,13 +323,21 @@ export default function BorrowingPage() {
               </div>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700">Purpose</label>
-              <textarea
-                rows={2}
+              <label className="block text-xs font-medium text-slate-700">Event / Outing</label>
+              <select
+                required
                 value={form.purpose}
                 onChange={(e) => setForm({ ...form, purpose: e.target.value })}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
+              >
+                <option value="">Select event...</option>
+                {outings.map((o) => (
+                  <option key={o.id} value={o.name}>
+                    {o.name} ({o.start_date})
+                  </option>
+                ))}
+                <option value="Other / General Troop Use">Other / General Troop Use</option>
+              </select>
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button

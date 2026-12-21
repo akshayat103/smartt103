@@ -4,7 +4,6 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { outingSchema } from "@/lib/validation";
 import { ADMIN_ROLES, hasAnyRole } from "@/lib/rbac";
 import { parseOutingMeta, serializeOutingMeta, DEFAULT_RSVP_FIELDS } from "@/lib/outing-rsvp";
-import { syncOutingNormalizedData } from "@/lib/outing-db-sync";
 import { recordAuditLog } from "@/lib/audit";
 import type { RoleName } from "@/lib/types";
 
@@ -80,6 +79,14 @@ export async function POST(request: Request) {
       ? body.spl_user_ids.map(String)
       : [];
 
+  const deadline = String(body.details?.permissionSlipDeadline ?? "").trim();
+  if (!deadline) {
+    return NextResponse.json(
+      { error: "Interest form deadline is required when creating an event." },
+      { status: 400 }
+    );
+  }
+
   const serializedNotes = serializeOutingMeta({
     plainNotes: input.notes ?? "",
     splUserIds,
@@ -93,7 +100,7 @@ export async function POST(request: Request) {
       scoutLeader: String(body.details?.scoutLeader ?? "TBD"),
       adultLeader: String(body.details?.adultLeader ?? "TBD"),
       eventLabel: String(body.details?.eventLabel ?? ""),
-      permissionSlipDeadline: String(body.details?.permissionSlipDeadline ?? ""),
+      permissionSlipDeadline: deadline,
       summary: String(body.details?.summary ?? input.description ?? ""),
     },
   });
@@ -116,8 +123,6 @@ export async function POST(request: Request) {
       { status: 500 }
     );
   }
-
-  await syncOutingNormalizedData(admin, outing.id, parseOutingMeta(serializedNotes));
 
   await recordAuditLog({
     actorId: auth.ctx.user.id,
