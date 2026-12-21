@@ -78,7 +78,6 @@ interface OutingDetail {
       storage_location: string | null;
     };
     unit?: { unit_label: string } | null;
-    responsible_user?: { full_name: string } | null;
   }>;
 }
 
