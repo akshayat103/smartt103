@@ -68,6 +68,9 @@ interface OutingDetail {
     status: string;
     checkout_condition: string | null;
     return_condition: string | null;
+    notes?: string | null;
+    responsible_user?: { id: string; full_name: string; email: string } | null;
+    requester?: { id: string; full_name: string; email: string } | null;
     item: {
       id: string;
       name: string;
@@ -89,6 +92,7 @@ export default function OutingDetailPage() {
   const [canManageRsvp, setCanManageRsvp] = useState(false);
   const [isOutingAdmin, setIsOutingAdmin] = useState(false);
   const [canManageEquipment, setCanManageEquipment] = useState(false);
+  const [canRequestEquipment, setCanRequestEquipment] = useState(false);
   const [scoutLeaderOptions, setScoutLeaderOptions] = useState<string[]>([]);
   const [adultLeaderOptions, setAdultLeaderOptions] = useState<string[]>([]);
   const [leaderEmailByName, setLeaderEmailByName] = useState<Record<string, string>>({});
@@ -97,7 +101,11 @@ export default function OutingDetailPage() {
   const [outing, setOuting] = useState<OutingDetail | null>(null);
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [assignForm, setAssignForm] = useState({ item_id: "", quantity: 1 });
+  const [assignForm, setAssignForm] = useState({
+    item_id: "",
+    quantity: 1,
+    patrol_name: "Troop",
+  });
   const [returnTarget, setReturnTarget] = useState<{
     id: string;
     name: string;
@@ -226,7 +234,38 @@ export default function OutingDetailPage() {
     const userRoles: RoleName[] = meRes.user?.roles ?? [];
     const canEditEquip = hasAnyRole(userRoles, LEADERSHIP_ROLES);
     setCanManageEquipment(canEditEquip);
-    if (canEditEquip) {
+
+    const meEmail = String(meRes.user?.email ?? "").trim().toLowerCase();
+    const meName = String(meRes.user?.full_name ?? "").trim().toLowerCase();
+    const loadedOuting = oRes.outing as OutingDetail | undefined;
+    const plIds = new Set(
+      (loadedOuting?.patrols ?? [])
+        .map((p) => p.patrolLeaderId)
+        .filter((pid): pid is string => Boolean(pid))
+    );
+    const isOutingPl = (loadedOuting?.participants ?? []).some((p) => {
+      if (!plIds.has(p.id)) return false;
+      let scoutEmail = "";
+      if (p.role && p.role.startsWith("{")) {
+        try {
+          const parsed = JSON.parse(p.role) as { answers?: Record<string, string> };
+          scoutEmail = (parsed.answers?.scout_email ?? "").trim().toLowerCase();
+        } catch {
+          // ignore
+        }
+      }
+      const pEmail = (scoutEmail || p.user?.email || "").trim().toLowerCase();
+      return (
+        (Boolean(pEmail) && pEmail === meEmail) ||
+        p.participant_name.trim().toLowerCase() === meName
+      );
+    });
+
+    const allowRequest =
+      canEditEquip || Boolean(rsvpRes.canManageRsvp) || isOutingPl;
+    setCanRequestEquipment(allowRequest);
+
+    if (allowRequest) {
       const invRes = await fetch("/api/inventory").then((r) => r.json());
       setInventory(invRes.items ?? []);
     }
@@ -247,6 +286,7 @@ export default function OutingDetailPage() {
         action: "assign",
         item_id: assignForm.item_id,
         quantity: Number(assignForm.quantity),
+        patrol_name: assignForm.patrol_name || "Troop",
       }),
     });
     const data = await res.json();
@@ -254,7 +294,7 @@ export default function OutingDetailPage() {
       setError(data.error || "Failed to assign equipment");
       return;
     }
-    setAssignForm({ item_id: "", quantity: 1 });
+    setAssignForm({ item_id: "", quantity: 1, patrol_name: "Troop" });
     load();
   }
 
@@ -1108,8 +1148,8 @@ export default function OutingDetailPage() {
         )}
       </section>
 
-      {/* Assign Equipment Form */}
-      {canManageEquipment && (
+      {/* Request / Assign Equipment Form */}
+      {canRequestEquipment && (
         <form
           onSubmit={handleAssign}
           className="no-print flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4"
@@ -1132,7 +1172,22 @@ export default function OutingDetailPage() {
             ))}
           </select>
         </div>
-        <div className="w-28">
+        <div className="w-44">
+          <label className="block text-xs font-medium text-slate-700">Patrol / Use</label>
+          <select
+            value={assignForm.patrol_name}
+            onChange={(e) => setAssignForm({ ...assignForm, patrol_name: e.target.value })}
+            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
+          >
+            <option value="Troop">Troop (Common Use)</option>
+            {(outing.patrols ?? []).map((p) => (
+              <option key={p.id} value={p.name}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="w-24">
           <label className="block text-xs font-medium text-slate-700">Quantity</label>
           <input
             type="number"
@@ -1147,7 +1202,7 @@ export default function OutingDetailPage() {
           className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800"
         >
           <Plus className="h-4 w-4" />
-          Assign
+          Request
         </button>
         </form>
       )}
@@ -1158,6 +1213,8 @@ export default function OutingDetailPage() {
           <thead className="bg-slate-50 text-left text-xs font-semibold uppercase text-slate-500">
             <tr>
               <th className="px-4 py-3">Equipment</th>
+              <th className="px-4 py-3">Patrol</th>
+              <th className="px-4 py-3">Requested By</th>
               <th className="px-4 py-3">Required / Assigned</th>
               <th className="px-4 py-3">Available Now</th>
               <th className="px-4 py-3">Checked Out / Returned</th>
@@ -1168,12 +1225,14 @@ export default function OutingDetailPage() {
           <tbody className="divide-y divide-slate-100">
             {outing.equipment.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
+                <td colSpan={8} className="px-4 py-8 text-center text-slate-500">
                   No equipment assigned to this outing yet.
                 </td>
               </tr>
             ) : (
-              outing.equipment.map((eq) => (
+              outing.equipment.map((eq) => {
+                const reqUser = eq.requester ?? eq.responsible_user;
+                return (
                 <tr key={eq.id}>
                   <td className="px-4 py-3 font-medium text-slate-900">
                     {eq.item.name}
@@ -1183,6 +1242,19 @@ export default function OutingDetailPage() {
                     <div className="text-xs font-normal text-slate-500">
                       Location: {eq.item.storage_location || "N/A"}
                     </div>
+                  </td>
+                  <td className="px-4 py-3 text-xs text-slate-700">
+                    {eq.notes || "Troop"}
+                  </td>
+                  <td className="px-4 py-3 text-xs text-slate-700">
+                    {reqUser ? (
+                      <div>
+                        <div className="font-medium text-slate-900">{reqUser.full_name}</div>
+                        <div className="text-[11px] text-slate-500">{reqUser.email}</div>
+                      </div>
+                    ) : (
+                      <span className="text-slate-400">—</span>
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     {eq.required_quantity} req / {eq.assigned_quantity} assigned
@@ -1227,7 +1299,8 @@ export default function OutingDetailPage() {
                     )}
                   </td>
                 </tr>
-              ))
+                );
+              })
             )}
           </tbody>
         </table>

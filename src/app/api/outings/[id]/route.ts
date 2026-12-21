@@ -24,7 +24,8 @@ export async function GET(
         *,
         item:inventory_items(id, name, brand, model, quantity_owned, available_quantity, storage_location),
         unit:inventory_item_units(id, unit_label, condition, status),
-        responsible_user:users!outing_inventory_responsible_user_id_fkey(id, full_name, email)
+        responsible_user:users!outing_inventory_responsible_user_id_fkey(id, full_name, email),
+        requester:users!outing_inventory_requested_by_fkey(id, full_name, email)
       )`
     )
     .eq("id", id)

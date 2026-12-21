@@ -1,15 +1,16 @@
 import { NextResponse } from "next/server";
 import { requireApiAuth } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { LEADERSHIP_ROLES } from "@/lib/rbac";
+import { LEADERSHIP_ROLES, hasAnyRole } from "@/lib/rbac";
 import { recordAuditLog } from "@/lib/audit";
+import { isUserOutingSpl, parseOutingMeta } from "@/lib/outing-rsvp";
 import { syncTransactionOutingAndPhoto } from "@/lib/outing-db-sync";
 
 export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireApiAuth({ roles: LEADERSHIP_ROLES });
+  const auth = await requireApiAuth();
   if (auth.error) return auth.error;
 
   const { id: outingId } = await context.params;
@@ -17,7 +18,56 @@ export async function POST(
   const action = body.action as "assign" | "checkout" | "return";
   const admin = createAdminClient();
 
+  const isLeaderRole = hasAnyRole(auth.ctx.roles, LEADERSHIP_ROLES);
+
   if (action === "assign") {
+    if (!isLeaderRole) {
+      const { data: outingRow } = await admin
+        .from("outings")
+        .select("notes")
+        .eq("id", outingId)
+        .single();
+      const meta = parseOutingMeta(outingRow?.notes ?? null);
+      const isSpl = isUserOutingSpl(meta, auth.ctx.user);
+
+      let isPatrolLeader = false;
+      const plParticipantIds = (meta.patrols ?? [])
+        .map((p) => p.patrolLeaderId)
+        .filter((pid): pid is string => Boolean(pid));
+
+      if (!isSpl && plParticipantIds.length > 0) {
+        const { data: plRows } = await admin
+          .from("outing_participants")
+          .select("id, participant_name, role, user:users!outing_participants_user_id_fkey(email)")
+          .in("id", plParticipantIds);
+
+        const userEmail = auth.ctx.user.email.trim().toLowerCase();
+        const userName = auth.ctx.user.full_name.trim().toLowerCase();
+        isPatrolLeader = (plRows ?? []).some((r) => {
+          let scoutEmail = "";
+          if (r.role && String(r.role).startsWith("{")) {
+            try {
+              const parsed = JSON.parse(String(r.role)) as { answers?: Record<string, string> };
+              scoutEmail = (parsed.answers?.scout_email ?? "").trim().toLowerCase();
+            } catch {
+              // ignore
+            }
+          }
+          const uEmail = ((r.user as { email?: string } | null)?.email ?? "").trim().toLowerCase();
+          const emailMatch = Boolean((scoutEmail || uEmail) && (scoutEmail === userEmail || uEmail === userEmail));
+          const nameMatch = r.participant_name.trim().toLowerCase() === userName;
+          return emailMatch || nameMatch;
+        });
+      }
+
+      if (!isSpl && !isPatrolLeader) {
+        return NextResponse.json(
+          { error: "Forbidden: only Leaders, SPL, or Patrol Leaders of this outing can request equipment" },
+          { status: 403 }
+        );
+      }
+    }
+
     const { data, error } = await admin.rpc("assign_outing_equipment", {
       p_outing_id: outingId,
       p_item_id: body.item_id,
@@ -28,14 +78,36 @@ export async function POST(
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
+
+    const patrolLabel = String(body.patrol_name || "Troop").trim() || "Troop";
+    try {
+      await admin
+        .from("outing_inventory")
+        .update({
+          notes: patrolLabel,
+          requested_by: auth.ctx.user.id,
+          requested_at: new Date().toISOString(),
+        })
+        .eq("id", String(data));
+    } catch {
+      await admin
+        .from("outing_inventory")
+        .update({ notes: patrolLabel })
+        .eq("id", String(data));
+    }
+
     await recordAuditLog({
       actorId: auth.ctx.user.id,
       action: "outing.equipment.assign",
       entityType: "outing_inventory",
       entityId: String(data),
-      newValues: body,
+      newValues: { ...body, patrol_name: patrolLabel },
     });
     return NextResponse.json({ outingInventoryId: data }, { status: 201 });
+  }
+
+  if (!isLeaderRole) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   if (action === "checkout") {
