@@ -35,6 +35,7 @@ interface OutingDetail {
   description: string | null;
   status: string;
   rsvp_enabled?: boolean;
+  organizer?: { id: string; full_name: string; email: string } | null;
   spl_user_ids?: string[];
   spl_users?: Array<{ id: string; full_name: string; email: string }>;
   patrols?: Array<{
@@ -452,30 +453,71 @@ export default function OutingDetailPage() {
 
       {/* Outing Details & Camping Info Card */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
-        <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <span className="block text-[11px] font-semibold uppercase text-slate-400">
-              Scout Leader
+              SPL
             </span>
-            <span className="font-medium text-slate-900">
-              {outing.details?.scoutLeader || "TBD"}
-            </span>
+            {(outing.spl_users ?? []).length > 0 ? (
+              <div className="space-y-1">
+                {(outing.spl_users ?? []).map((u) => (
+                  <div key={u.id}>
+                    <span className="block font-medium text-slate-900">{u.full_name}</span>
+                    {u.email && (
+                      <span className="block text-xs text-slate-500">{u.email}</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              (() => {
+                const name = outing.details?.scoutLeader || "TBD";
+                const match = (outing.participants ?? []).find(
+                  (p) =>
+                    p.participant_name?.trim().toLowerCase() === name.trim().toLowerCase() ||
+                    p.user?.full_name?.trim().toLowerCase() === name.trim().toLowerCase()
+                );
+                const ans = match ? parseParticipantAnswers(match.role) : {};
+                const email = ans.scout_email || match?.user?.email || "";
+                return (
+                  <div>
+                    <span className="block font-medium text-slate-900">{name}</span>
+                    {email && <span className="block text-xs text-slate-500">{email}</span>}
+                  </div>
+                );
+              })()
+            )}
           </div>
           <div>
             <span className="block text-[11px] font-semibold uppercase text-slate-400">
               Adult Leader
             </span>
-            <span className="font-medium text-slate-900">
-              {outing.details?.adultLeader || "TBD"}
-            </span>
-          </div>
-          <div>
-            <span className="block text-[11px] font-semibold uppercase text-slate-400">
-              Event
-            </span>
-            <span className="font-medium text-slate-900">
-              {outing.details?.eventLabel || outing.name}
-            </span>
+            {(() => {
+              const name =
+                outing.details?.adultLeader && outing.details.adultLeader !== "TBD"
+                  ? outing.details.adultLeader
+                  : outing.organizer?.full_name || outing.details?.adultLeader || "TBD";
+              const match = (outing.participants ?? []).find(
+                (p) =>
+                  p.participant_name?.trim().toLowerCase() === name.trim().toLowerCase() ||
+                  p.user?.full_name?.trim().toLowerCase() === name.trim().toLowerCase()
+              );
+              const ans = match ? parseParticipantAnswers(match.role) : {};
+              const email =
+                (outing.organizer &&
+                outing.organizer.full_name.trim().toLowerCase() === name.trim().toLowerCase()
+                  ? outing.organizer.email
+                  : "") ||
+                match?.user?.email ||
+                ans.parents_email ||
+                "";
+              return (
+                <div>
+                  <span className="block font-medium text-slate-900">{name}</span>
+                  {email && <span className="block text-xs text-slate-500">{email}</span>}
+                </div>
+              );
+            })()}
           </div>
           <div>
             <span className="block text-[11px] font-semibold uppercase text-slate-400">
