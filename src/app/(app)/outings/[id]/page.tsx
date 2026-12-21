@@ -106,6 +106,18 @@ export default function OutingDetailPage() {
     quantity: 1,
     patrol_name: "Troop",
   });
+  const [checkoutTarget, setCheckoutTarget] = useState<{
+    id: string;
+    itemId: string;
+    name: string;
+    patrolName: string;
+  } | null>(null);
+  const [checkoutForm, setCheckoutForm] = useState({
+    unit_id: "",
+    unit_label: "",
+    condition: "good",
+  });
+  const [checkingOut, setCheckingOut] = useState(false);
   const [returnTarget, setReturnTarget] = useState<{
     id: string;
     name: string;
@@ -298,22 +310,48 @@ export default function OutingDetailPage() {
     load();
   }
 
-  async function handleCheckout(outingInventoryId: string) {
+  function openCheckoutModal(
+    outingInventoryId: string,
+    itemId: string,
+    itemName: string,
+    patrolName: string
+  ) {
+    setCheckoutTarget({
+      id: outingInventoryId,
+      itemId,
+      name: itemName,
+      patrolName: patrolName || "Troop",
+    });
+    setCheckoutForm({
+      unit_id: "",
+      unit_label: "",
+      condition: "good",
+    });
+  }
+
+  async function handleCheckoutSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!checkoutTarget) return;
     setError(null);
+    setCheckingOut(true);
     const res = await fetch(`/api/outings/${outingId}/equipment`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         action: "checkout",
-        outing_inventory_id: outingInventoryId,
-        condition: "good",
+        outing_inventory_id: checkoutTarget.id,
+        unit_id: checkoutForm.unit_id || null,
+        unit_label: checkoutForm.unit_label.trim() || null,
+        condition: checkoutForm.condition,
       }),
     });
+    setCheckingOut(false);
     if (!res.ok) {
       const d = await res.json();
       setError(d.error || "Checkout failed");
       return;
     }
+    setCheckoutTarget(null);
     load();
   }
 
@@ -1280,7 +1318,14 @@ export default function OutingDetailPage() {
                     {canManageEquipment && eq.status === "assigned" && (
                       <button
                         type="button"
-                        onClick={() => handleCheckout(eq.id)}
+                        onClick={() =>
+                          openCheckoutModal(
+                            eq.id,
+                            eq.item.id,
+                            eq.item.name,
+                            eq.notes || "Troop"
+                          )
+                        }
                         className="inline-flex items-center gap-1 rounded-md bg-amber-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-amber-700"
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" />
@@ -1305,6 +1350,108 @@ export default function OutingDetailPage() {
           </tbody>
         </table>
       </div>
+
+      {checkoutTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <form
+            onSubmit={handleCheckoutSubmit}
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl space-y-4"
+          >
+            <div>
+              <h3 className="text-lg font-bold text-slate-900">
+                Check Out: {checkoutTarget.name}
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Assigning to: <strong className="text-slate-700">{checkoutTarget.patrolName}</strong>
+              </p>
+            </div>
+            {(() => {
+              const invItem = inventory.find((i) => i.id === checkoutTarget.itemId) as
+                | (InventoryItem & { units?: Array<{ id: string; unit_label: string; status: string }> })
+                | undefined;
+              const availUnits = (invItem?.units ?? []).filter((u) => u.status === "available");
+              if (availUnits.length === 0) return null;
+              return (
+                <div>
+                  <label className="block text-xs font-medium text-slate-700">
+                    Pick Existing Unit Label (optional)
+                  </label>
+                  <select
+                    value={checkoutForm.unit_id}
+                    onChange={(e) => {
+                      const uid = e.target.value;
+                      const picked = availUnits.find((u) => u.id === uid);
+                      setCheckoutForm({
+                        ...checkoutForm,
+                        unit_id: uid,
+                        unit_label: picked ? picked.unit_label : checkoutForm.unit_label,
+                      });
+                    }}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
+                  >
+                    <option value="">-- Or type a custom label below --</option>
+                    {availUnits.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.unit_label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              );
+            })()}
+            <div>
+              <label className="block text-xs font-medium text-slate-700">
+                Item Label Given to Patrol
+              </label>
+              <input
+                type="text"
+                placeholder="e.g., Tent #3 or Green Stove B"
+                value={checkoutForm.unit_label}
+                onChange={(e) =>
+                  setCheckoutForm({
+                    ...checkoutForm,
+                    unit_id: "",
+                    unit_label: e.target.value,
+                  })
+                }
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700">
+                Checkout Condition
+              </label>
+              <select
+                value={checkoutForm.condition}
+                onChange={(e) =>
+                  setCheckoutForm({ ...checkoutForm, condition: e.target.value })
+                }
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
+              >
+                <option value="new">New</option>
+                <option value="good">Good</option>
+                <option value="fair">Fair</option>
+              </select>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setCheckoutTarget(null)}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={checkingOut}
+                className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-medium text-white hover:bg-amber-700 disabled:opacity-50"
+              >
+                {checkingOut ? "Checking Out..." : "Confirm Check Out"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {returnTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">

@@ -120,11 +120,83 @@ export async function POST(
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
+
+    const rawLabel = String(body.unit_label ?? "").trim();
+    let resolvedUnitId: string | null = body.unit_id ? String(body.unit_id) : null;
+
+    const { data: oiRow } = await admin
+      .from("outing_inventory")
+      .select("item_id, unit_id")
+      .eq("id", body.outing_inventory_id)
+      .single();
+
+    if (oiRow?.item_id) {
+      if (resolvedUnitId) {
+        await admin
+          .from("inventory_item_units")
+          .update({ status: "checked_out" })
+          .eq("id", resolvedUnitId);
+        await admin
+          .from("outing_inventory")
+          .update({ unit_id: resolvedUnitId })
+          .eq("id", body.outing_inventory_id);
+      } else if (rawLabel) {
+        const { data: existingUnit } = await admin
+          .from("inventory_item_units")
+          .select("id")
+          .eq("item_id", oiRow.item_id)
+          .ilike("unit_label", rawLabel)
+          .maybeSingle();
+
+        if (existingUnit?.id) {
+          resolvedUnitId = existingUnit.id;
+          await admin
+            .from("inventory_item_units")
+            .update({ status: "checked_out" })
+            .eq("id", resolvedUnitId);
+        } else {
+          const { data: newUnit } = await admin
+            .from("inventory_item_units")
+            .insert({
+              item_id: oiRow.item_id,
+              unit_label: rawLabel,
+              condition: body.condition ?? "good",
+              status: "checked_out",
+            })
+            .select("id")
+            .single();
+          if (newUnit?.id) {
+            resolvedUnitId = newUnit.id;
+          }
+        }
+
+        if (resolvedUnitId) {
+          await admin
+            .from("outing_inventory")
+            .update({ unit_id: resolvedUnitId })
+            .eq("id", body.outing_inventory_id);
+        }
+      }
+
+      await syncTransactionOutingAndPhoto(
+        admin,
+        oiRow.item_id,
+        resolvedUnitId ?? oiRow.unit_id ?? null,
+        outingId,
+        null
+      );
+    }
+
     await recordAuditLog({
       actorId: auth.ctx.user.id,
       action: "outing.equipment.checkout",
       entityType: "outing_inventory",
       entityId: body.outing_inventory_id,
+      newValues: {
+        condition: body.condition ?? "good",
+        unit_id: resolvedUnitId,
+        unit_label: rawLabel || null,
+      },
     });
     return NextResponse.json({ success: true });
   }
