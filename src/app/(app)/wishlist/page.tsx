@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Plus, ExternalLink, HeartHandshake, Trash2 } from "lucide-react";
+import { Plus, ExternalLink, HeartHandshake, Trash2, CheckCircle2, Undo2 } from "lucide-react";
 import { Badge, EmptyState, UserTag, type UserSummary } from "@/components/ui";
 
 interface WishlistItem {
@@ -17,8 +17,10 @@ interface WishlistItem {
   status: string;
   commitments?: Array<{
     id: string;
+    user_id: string;
     quantity_committed: number;
     status: string;
+    notes?: string | null;
     user?: UserSummary | null;
   }>;
 }
@@ -37,11 +39,21 @@ export default function WishlistPage() {
     priority: "medium",
   });
 
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [canManageWishlist, setCanManageWishlist] = useState(false);
   const [canRemoveWishlist, setCanRemoveWishlist] = useState(false);
   const [canCommitWishlist, setCanCommitWishlist] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<WishlistItem | null>(null);
   const [removing, setRemoving] = useState(false);
+  const [commitTarget, setCommitTarget] = useState<WishlistItem | null>(null);
+  const [commitName, setCommitName] = useState("");
+  const [committing, setCommitting] = useState(false);
+  const [boughtTarget, setBoughtTarget] = useState<{
+    item: WishlistItem;
+    commitmentId: string;
+  } | null>(null);
+  const [markingBought, setMarkingBought] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   async function load() {
     setLoading(true);
@@ -51,6 +63,7 @@ export default function WishlistPage() {
     ]);
     const data = await res.json();
     const meData = await meRes.json();
+    setCurrentUserId(meData.user?.id ?? null);
     const roles = meData.user?.roles ?? [];
     setCanManageWishlist(
       roles.some((r: string) =>
@@ -76,13 +89,21 @@ export default function WishlistPage() {
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    if (
+      form.estimated_price.trim() === "" ||
+      Number.isNaN(Number(form.estimated_price)) ||
+      Number(form.estimated_price) < 0
+    ) {
+      setError("Please enter a valid item cost ($).");
+      return;
+    }
     const res = await fetch("/api/wishlist", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         ...form,
         quantity_needed: Number(form.quantity_needed),
-        estimated_price: form.estimated_price ? Number(form.estimated_price) : null,
+        estimated_price: Number(form.estimated_price),
       }),
     });
     const data = await res.json();
@@ -91,21 +112,75 @@ export default function WishlistPage() {
       return;
     }
     setShowAdd(false);
+    setForm({
+      item_name: "",
+      description: "",
+      quantity_needed: 1,
+      estimated_price: "",
+      product_url: "",
+      priority: "medium",
+    });
     load();
   }
 
-  async function handleCommit(itemId: string) {
+  async function handleCommitSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!commitTarget) return;
+    setCommitting(true);
     setError(null);
-    const res = await fetch(`/api/wishlist/${itemId}/commit`, {
+    setNotice(null);
+    const res = await fetch(`/api/wishlist/${commitTarget.id}/commit`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ quantity_committed: 1 }),
+      body: JSON.stringify({
+        quantity_committed: 1,
+        donor_name: commitName.trim() || "Anonymous",
+      }),
     });
     const data = await res.json();
+    setCommitting(false);
     if (!res.ok) {
       setError(data.error || "Could not commit");
       return;
     }
+    setCommitTarget(null);
+    setCommitName("");
+    load();
+  }
+
+  async function handleUndoCommit(itemId: string, commitmentId: string) {
+    setError(null);
+    setNotice(null);
+    const res = await fetch(
+      `/api/wishlist/${itemId}/commit?commitmentId=${encodeURIComponent(commitmentId)}`,
+      { method: "DELETE" }
+    );
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || "Could not undo commitment");
+      return;
+    }
+    setNotice("Commitment undone.");
+    load();
+  }
+
+  async function handleConfirmBought() {
+    if (!boughtTarget) return;
+    setMarkingBought(true);
+    setError(null);
+    const res = await fetch(`/api/wishlist/${boughtTarget.item.id}/bought`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ commitment_id: boughtTarget.commitmentId }),
+    });
+    const data = await res.json();
+    setMarkingBought(false);
+    if (!res.ok) {
+      setError(data.error || "Failed to mark item as bought");
+      return;
+    }
+    setBoughtTarget(null);
+    setNotice(data.message || "Thank you for buying this item for the troop!");
     load();
   }
 
@@ -147,6 +222,12 @@ export default function WishlistPage() {
         )}
       </div>
 
+      {notice && (
+        <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>{notice}</span>
+        </div>
+      )}
       {error && <div className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
 
       {loading ? (
@@ -191,6 +272,9 @@ export default function WishlistPage() {
                       w.quantity_needed -
                         Math.max(w.quantity_committed, w.quantity_purchased)
                     );
+                    const myCommitment = (w.commitments ?? []).find(
+                      (c) => c.user_id === currentUserId && c.status === "committed"
+                    );
                     return (
                       <div
                         key={w.id}
@@ -224,7 +308,12 @@ export default function WishlistPage() {
                               <span>Committed by:</span>
                               {w.commitments.map((c, idx) => (
                                 <span key={c.id} className="inline-flex items-center gap-1">
-                                  <UserTag user={c.user} fallback="Parent" /> ({c.quantity_committed})
+                                  {c.notes?.trim() ? (
+                                    <span className="font-medium text-slate-800">{c.notes}</span>
+                                  ) : (
+                                    <UserTag user={c.user} fallback="Anonymous" />
+                                  )}{" "}
+                                  ({c.quantity_committed})
                                   {idx < w.commitments!.length - 1 ? "," : ""}
                                 </span>
                               ))}
@@ -246,7 +335,7 @@ export default function WishlistPage() {
                             <span />
                           )}
 
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             {canRemoveWishlist && (
                               <button
                                 type="button"
@@ -257,24 +346,49 @@ export default function WishlistPage() {
                                 Remove
                               </button>
                             )}
+                            {myCommitment && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handleUndoCommit(w.id, myCommitment.id)}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                                >
+                                  <Undo2 className="h-3.5 w-3.5" />
+                                  Undo Commit
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setBoughtTarget({ item: w, commitmentId: myCommitment.id })
+                                  }
+                                  className="inline-flex items-center gap-1 rounded-lg bg-sky-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-800"
+                                >
+                                  <CheckCircle2 className="h-3.5 w-3.5" />
+                                  Bought
+                                </button>
+                              </>
+                            )}
                             {remaining > 0 && canCommitWishlist ? (
                               <button
                                 type="button"
-                                onClick={() => handleCommit(w.id)}
+                                onClick={() => {
+                                  setCommitTarget(w);
+                                  setCommitName("");
+                                }}
                                 className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800"
                               >
                                 <HeartHandshake className="h-3.5 w-3.5" />
                                 Commit to Buy (1)
                               </button>
-                            ) : remaining === 0 ? (
+                            ) : remaining === 0 && !myCommitment ? (
                               <span className="text-xs font-medium text-emerald-700">
                                 Fully committed
                               </span>
-                            ) : (
+                            ) : !myCommitment ? (
                               <span className="text-xs text-slate-500">
                                 {remaining} needed
                               </span>
-                            )}
+                            ) : null}
                           </div>
                         </div>
                       </div>
@@ -284,6 +398,81 @@ export default function WishlistPage() {
               </section>
             );
           })}
+        </div>
+      )}
+
+      {commitTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <form
+            onSubmit={handleCommitSubmit}
+            className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl space-y-4"
+          >
+            <h3 className="text-lg font-bold text-slate-900">
+              Commit to Buy: {commitTarget.item_name}
+            </h3>
+            <div>
+              <label className="block text-xs font-medium text-slate-700">
+                Your Name (leave blank to stay Anonymous)
+              </label>
+              <input
+                type="text"
+                placeholder="Anonymous"
+                value={commitName}
+                onChange={(e) => setCommitName(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setCommitTarget(null)}
+                disabled={committing}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={committing}
+                className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+              >
+                {committing ? "Saving..." : "Confirm Commit"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {boughtTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl space-y-4">
+            <h3 className="text-lg font-bold text-slate-900">Confirm Purchase</h3>
+            <p className="text-sm text-slate-600">
+              Confirm that you bought{" "}
+              <span className="font-semibold text-slate-900">
+                {boughtTarget.item.item_name}
+              </span>
+              ? This will remove it from the Troop Wishlist and add it to the Troop Inventory.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setBoughtTarget(null)}
+                disabled={markingBought}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmBought}
+                disabled={markingBought}
+                className="rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+              >
+                {markingBought ? "Processing..." : "Yes, Mark as Bought"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -350,7 +539,9 @@ export default function WishlistPage() {
               <input
                 type="number"
                 step="0.01"
-                placeholder="Est. price ($)"
+                min={0}
+                required
+                placeholder="Est. price ($) *"
                 value={form.estimated_price}
                 onChange={(e) => setForm({ ...form, estimated_price: e.target.value })}
                 className="rounded-lg border border-slate-300 px-3 py-2 text-sm"

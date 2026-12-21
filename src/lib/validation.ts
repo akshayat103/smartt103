@@ -72,7 +72,7 @@ export const wishlistItemSchema = z.object({
   description: z.string().max(2000).optional().nullable(),
   category_id: z.string().uuid().optional().nullable(),
   quantity_needed: z.number().int().min(1).max(1000).default(1),
-  estimated_price: z.number().min(0).max(100000).optional().nullable(),
+  estimated_price: z.number().min(0).max(100000),
   product_url: z.string().url().optional().nullable().or(z.literal("")),
   priority: z.enum(["low", "medium", "high", "urgent"]).default("medium"),
 });

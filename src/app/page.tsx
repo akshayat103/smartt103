@@ -26,13 +26,21 @@ export default async function WelcomePage() {
               </span>
             </div>
           </div>
-          <Link
-            href="/login"
-            className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-emerald-800"
-          >
-            <LogIn className="h-4 w-4" />
-            Member Sign In
-          </Link>
+          <div className="flex items-center gap-2.5">
+            <Link
+              href="/public-wishlist"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-100"
+            >
+              Troop Wishlist
+            </Link>
+            <Link
+              href="/login"
+              className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-emerald-800"
+            >
+              <LogIn className="h-4 w-4" />
+              Member Sign In
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -52,6 +60,12 @@ export default async function WelcomePage() {
               trips, merit badges, and lifelong friendships start here.
             </p>
             <div className="flex flex-wrap gap-3 pt-2">
+              <Link
+                href="/public-wishlist"
+                className="inline-flex items-center rounded-xl bg-white px-5 py-3 text-sm font-semibold text-emerald-900 shadow-xs hover:bg-emerald-50"
+              >
+                View Troop Wishlist →
+              </Link>
               <a
                 href="#about"
                 className="inline-flex items-center rounded-xl border border-emerald-400/40 px-5 py-3 text-sm font-semibold text-white hover:bg-emerald-800/40"
