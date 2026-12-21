@@ -75,6 +75,15 @@ export async function GET(
     })
   );
 
+  let splUsers: Array<{ id: string; full_name: string; email: string }> = [];
+  if (meta.splUserIds.length > 0) {
+    const { data: splData } = await admin
+      .from("users")
+      .select("id, full_name, email")
+      .in("id", meta.splUserIds);
+    splUsers = splData ?? [];
+  }
+
   return NextResponse.json({
     outing: {
       ...outing,
@@ -83,6 +92,8 @@ export async function GET(
       details: meta.details,
       rsvp_enabled: meta.rsvpForm.enabled,
       spl_user_ids: meta.splUserIds,
+      spl_users: splUsers,
+      patrols: meta.patrols ?? [],
       selected_checklist_items: meta.selectedChecklistItems ?? [],
     },
   });

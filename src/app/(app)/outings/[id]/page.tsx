@@ -35,6 +35,15 @@ interface OutingDetail {
   description: string | null;
   status: string;
   rsvp_enabled?: boolean;
+  spl_user_ids?: string[];
+  spl_users?: Array<{ id: string; full_name: string; email: string }>;
+  patrols?: Array<{
+    id: string;
+    name: string;
+    memberIds: string[];
+    patrolLeaderId: string | null;
+    assistantPatrolLeaderId: string | null;
+  }>;
   details?: OutingDetails;
   selected_checklist_items?: string[];
   participants?: Array<{
@@ -410,9 +419,6 @@ export default function OutingDetailPage() {
             <h2 className="text-2xl font-bold text-slate-900">{outing.name}</h2>
             <Badge variant="blue">{outing.outing_type}</Badge>
           </div>
-          <p className="mt-1 text-sm text-slate-600">
-            {outing.start_date} to {outing.end_date} • {outing.location || "Location TBD"}
-          </p>
         </div>
         <div className="no-print flex flex-wrap gap-2">
           <button
@@ -751,6 +757,29 @@ export default function OutingDetailPage() {
                       ) : (
                         scoutRows.map((s) => {
                           const ans = parseParticipantAnswers(s.role);
+                          const splIdSet = new Set(outing.spl_user_ids ?? []);
+                          const splEmailSet = new Set(
+                            (outing.spl_users ?? []).map((u) => u.email.trim().toLowerCase())
+                          );
+                          const splNameSet = new Set(
+                            (outing.spl_users ?? []).map((u) => u.full_name.trim().toLowerCase())
+                          );
+                          const scoutEmail = (ans.scout_email || s.user?.email || "").trim().toLowerCase();
+                          const scoutName = (s.participant_name || "").trim().toLowerCase();
+                          const isSpl =
+                            (s.user_id ? splIdSet.has(s.user_id) : false) ||
+                            (scoutEmail ? splEmailSet.has(scoutEmail) : false) ||
+                            (scoutName ? splNameSet.has(scoutName) : false);
+                          const assignedPatrol = (outing.patrols ?? []).find((p) =>
+                            p.memberIds.includes(s.id)
+                          );
+                          const assignedRole = isSpl
+                            ? "SPL"
+                            : assignedPatrol?.patrolLeaderId === s.id
+                              ? "Patrol Leader"
+                              : assignedPatrol?.assistantPatrolLeaderId === s.id
+                                ? "Assistant Patrol Leader"
+                                : "—";
                           return (
                             <tr key={s.id} className="hover:bg-slate-50/60">
                               <td className="px-4 py-3 font-medium text-slate-900">
@@ -762,10 +791,10 @@ export default function OutingDetailPage() {
                                     {ans.scout_email || s.user?.email || "—"}
                                   </td>
                                   <td className="px-4 py-3 text-xs text-slate-600">
-                                    {s.patrol_name || "Unassigned"}
+                                    {isSpl ? "SPL" : s.patrol_name || "Unassigned"}
                                   </td>
                                   <td className="px-4 py-3 text-xs text-slate-600">
-                                    {ans.leadership_role || "—"}
+                                    {assignedRole}
                                   </td>
                                   <td className="px-4 py-3 text-xs text-slate-600">
                                     {ans.dietary_restrictions || "None"}

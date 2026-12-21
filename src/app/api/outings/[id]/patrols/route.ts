@@ -102,16 +102,20 @@ export async function GET(
     });
 
   const nonSplIds = new Set(scouts.map((s) => s.id));
-  const cleanedPatrols = (meta.patrols ?? []).map((p) => ({
-    ...p,
-    memberIds: p.memberIds.filter((id) => nonSplIds.has(id)),
-    patrolLeaderId:
-      p.patrolLeaderId && nonSplIds.has(p.patrolLeaderId) ? p.patrolLeaderId : null,
-    assistantPatrolLeaderId:
-      p.assistantPatrolLeaderId && nonSplIds.has(p.assistantPatrolLeaderId)
-        ? p.assistantPatrolLeaderId
-        : null,
-  }));
+  const cleanedPatrols = (meta.patrols ?? []).map((p) => {
+    const filteredMembers = p.memberIds.filter((id) => nonSplIds.has(id));
+    const memberSet = new Set(filteredMembers);
+    return {
+      ...p,
+      memberIds: filteredMembers,
+      patrolLeaderId:
+        p.patrolLeaderId && memberSet.has(p.patrolLeaderId) ? p.patrolLeaderId : null,
+      assistantPatrolLeaderId:
+        p.assistantPatrolLeaderId && memberSet.has(p.assistantPatrolLeaderId)
+          ? p.assistantPatrolLeaderId
+          : null,
+    };
+  });
 
   return NextResponse.json({
     scouts,
@@ -156,7 +160,19 @@ export async function PATCH(
   }
 
   const body = await request.json();
-  const patrols: PatrolGroup[] = Array.isArray(body.patrols) ? body.patrols : [];
+  const rawPatrols: PatrolGroup[] = Array.isArray(body.patrols) ? body.patrols : [];
+  const patrols: PatrolGroup[] = rawPatrols.map((p) => {
+    const memberSet = new Set(p.memberIds ?? []);
+    return {
+      ...p,
+      patrolLeaderId:
+        p.patrolLeaderId && memberSet.has(p.patrolLeaderId) ? p.patrolLeaderId : null,
+      assistantPatrolLeaderId:
+        p.assistantPatrolLeaderId && memberSet.has(p.assistantPatrolLeaderId)
+          ? p.assistantPatrolLeaderId
+          : null,
+    };
+  });
   meta.patrols = patrols;
 
   const { error: upErr } = await admin
