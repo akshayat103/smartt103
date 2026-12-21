@@ -36,9 +36,9 @@ export async function GET() {
       .order("expected_return_date", { ascending: true }),
     admin
       .from("wishlist_items")
-      .select("id, item_name, quantity_needed, quantity_purchased, priority, status")
+      .select("id, item_name, quantity_needed, quantity_purchased, estimated_price, priority, status")
       .in("status", ["needed", "partially_funded"])
-      .limit(5),
+      .limit(20),
     admin
       .from("purchase_submissions")
       .select("id, item_name, purchase_amount, status, created_at")

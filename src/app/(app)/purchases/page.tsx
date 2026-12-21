@@ -3,7 +3,6 @@
 import React, { useEffect, useState } from "react";
 import { Upload, Check, X } from "lucide-react";
 import { Badge, PhotoModal, UserTag, type UserSummary } from "@/components/ui";
-import { compressImageForUpload } from "@/lib/image-compress";
 
 interface PurchaseSub {
   id: string;
@@ -77,9 +76,8 @@ export default function PurchasesDonationsPage() {
     const receipts = [];
 
     if (receiptFile) {
-      const optimizedReceipt = await compressImageForUpload(receiptFile);
       const fd = new FormData();
-      fd.append("file", optimizedReceipt);
+      fd.append("file", receiptFile);
       fd.append("bucket", "receipts");
       const upRes = await fetch("/api/upload", { method: "POST", body: fd });
       const upData = await upRes.json();
@@ -390,14 +388,36 @@ export default function PurchasesDonationsPage() {
               <option value="monetary">Monetary</option>
               <option value="equipment">Equipment</option>
             </select>
-            <input
-              type="number"
-              step="0.01"
-              placeholder="Amount ($)"
-              value={dForm.amount}
-              onChange={(e) => setDForm({ ...dForm, amount: e.target.value })}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
+            {dForm.donation_type === "equipment" ? (
+              <>
+                <input
+                  required
+                  placeholder="Equipment Type / Item Description (e.g. 2-person tent, camp stove) *"
+                  value={dForm.item_description}
+                  onChange={(e) =>
+                    setDForm({ ...dForm, item_description: e.target.value })
+                  }
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+                <input
+                  type="number"
+                  step="0.01"
+                  placeholder="Estimated Value ($) (optional)"
+                  value={dForm.amount}
+                  onChange={(e) => setDForm({ ...dForm, amount: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </>
+            ) : (
+              <input
+                type="number"
+                step="0.01"
+                placeholder="Amount ($)"
+                value={dForm.amount}
+                onChange={(e) => setDForm({ ...dForm, amount: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            )}
             <input
               type="date"
               value={dForm.donation_date}

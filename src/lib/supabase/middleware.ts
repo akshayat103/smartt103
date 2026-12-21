@@ -41,8 +41,10 @@ export async function updateSession(request: NextRequest) {
   const isPublicRoute =
     pathname === "/" ||
     pathname.startsWith("/login") ||
+    pathname.startsWith("/public-wishlist") ||
     pathname.startsWith("/auth/") ||
     pathname.startsWith("/api/auth/") ||
+    pathname.startsWith("/api/public/") ||
     pathname.startsWith("/api/health") ||
     pathname.startsWith("/api/whatsapp/webhook") ||
     pathname.startsWith("/api/cron/");

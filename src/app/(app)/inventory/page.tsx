@@ -11,13 +11,11 @@ import {
 } from "@/components/ui";
 import type { InventoryCategory, InventoryItem, RoleName } from "@/lib/types";
 import { hasAnyRole, hasPermission, LEADERSHIP_ROLES } from "@/lib/rbac";
-import { compressImageForUpload } from "@/lib/image-compress";
 import WishlistPage from "../wishlist/page";
 
 export default function InventoryPage() {
   const [activeTab, setActiveTab] = useState<"inventory" | "wishlist">("inventory");
-  const [canRequestGear, setCanRequestGear] = useState(false);
-  const [isLeadership, setIsLeadership] = useState(false);
+  const [canManageInventory, setCanManageInventory] = useState(false);
   const [canViewSpending, setCanViewSpending] = useState(false);
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [categories, setCategories] = useState<InventoryCategory[]>([]);
@@ -99,10 +97,7 @@ export default function InventoryPage() {
     setItems(itemsRes.items ?? []);
     setCategories(catsRes.categories ?? []);
     const roles: RoleName[] = meRes.user?.roles ?? [];
-    const isQmOnly =
-      roles.includes("quartermaster") &&
-      !roles.some((r) => ["super_admin", "troop_admin", "scoutmaster"].includes(r));
-    setCanRequestGear(hasPermission(roles, "borrowing.request") && !isQmOnly);
+    setCanManageInventory(hasAnyRole(roles, LEADERSHIP_ROLES));
     setCanViewSpending(roles.length > 0 && !roles.every((r) => r === "scout"));
     setLoading(false);
   }, [search, categoryId, condition]);
@@ -180,9 +175,8 @@ export default function InventoryPage() {
 
     let primaryPhotoUrl: string | null = null;
     if (itemPhotoFile) {
-      const optimizedPhoto = await compressImageForUpload(itemPhotoFile);
       const fd = new FormData();
-      fd.append("file", optimizedPhoto);
+      fd.append("file", itemPhotoFile);
       fd.append("bucket", "inventory-photos");
       const upRes = await fetch("/api/upload", { method: "POST", body: fd });
       const upData = await upRes.json();
@@ -287,27 +281,29 @@ export default function InventoryPage() {
         <div>
           <h2 className="text-2xl font-bold text-slate-900">Troop Inventory</h2>
           <p className="text-sm text-slate-500">
-            Track quantity-based gear and individually serialized units.
+            Track troop gear and equipment availability. Go to Outings to request gear.
           </p>
         </div>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => setShowCatModal(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
-            <Layers className="h-4 w-4" />
-            Custom Category
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowAdd(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-800"
-          >
-            <Plus className="h-4 w-4" />
-            Add Equipment
-          </button>
-        </div>
+        {canManageInventory && (
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setShowCatModal(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <Layers className="h-4 w-4" />
+              Custom Category
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowAdd(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-800"
+            >
+              <Plus className="h-4 w-4" />
+              Add Equipment
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Filters */}
@@ -451,25 +447,6 @@ export default function InventoryPage() {
                       >
                         History ({item.units?.length ?? 0})
                       </button>
-                      {canRequestGear && item.available_quantity > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setRequestTarget(item);
-                            setRequestForm({
-                              quantity: 1,
-                              checkout_date: new Date().toISOString().slice(0, 10),
-                              expected_return_date: new Date(Date.now() + 7 * 86400000)
-                                .toISOString()
-                                .slice(0, 10),
-                              purpose: "",
-                            });
-                          }}
-                          className="inline-flex items-center gap-1 rounded bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
-                        >
-                          <HandHelping className="h-3 w-3" /> Request
-                        </button>
-                      )}
                     </div>
                   </td>
                 </tr>
@@ -554,19 +531,6 @@ export default function InventoryPage() {
                       {c.name}
                     </option>
                   ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">Tracking Mode</label>
-                <select
-                  value={form.tracking_mode}
-                  onChange={(e) =>
-                    setForm({ ...form, tracking_mode: e.target.value as "quantity" | "individual" })
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                >
-                  <option value="quantity">Quantity-based</option>
-                  <option value="individual">Individual units</option>
                 </select>
               </div>
               <div>

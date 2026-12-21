@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { requireApiAuth } from "@/lib/auth";
-import { ADMIN_ROLES } from "@/lib/rbac";
 import { syncStructuredTroopKnowledge } from "@/lib/rag";
 
+export const maxDuration = 60;
+
 export async function POST() {
-  const auth = await requireApiAuth({ roles: ADMIN_ROLES });
+  const auth = await requireApiAuth({ permission: "assistant.chat" });
   if (auth.error) return auth.error;
 
   try {

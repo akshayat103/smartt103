@@ -56,6 +56,7 @@ interface DashboardData {
     item_name: string;
     quantity_needed: number;
     quantity_purchased: number;
+    estimated_price: number | null;
     priority: string;
     status: string;
   }>;
@@ -186,19 +187,45 @@ export default function DashboardPage() {
               {data.wishlistItems.length === 0 ? (
                 <p className="text-sm text-slate-500">Wishlist is empty.</p>
               ) : (
-                data.wishlistItems.map((w) => (
-                  <div key={w.id} className="flex items-center justify-between text-sm">
-                    <span className="text-slate-800">{w.item_name}</span>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs text-slate-500">
-                        {w.quantity_purchased}/{w.quantity_needed}
-                      </span>
-                      <Badge variant={w.priority === "urgent" ? "red" : "amber"}>
-                        {w.priority}
-                      </Badge>
+                [...data.wishlistItems]
+                  .sort((a, b) => {
+                    const rank: Record<string, number> = {
+                      urgent: 0,
+                      high: 1,
+                      medium: 2,
+                      low: 3,
+                    };
+                    return (rank[a.priority] ?? 9) - (rank[b.priority] ?? 9);
+                  })
+                  .map((w) => (
+                    <div
+                      key={w.id}
+                      title={
+                        w.estimated_price != null
+                          ? `Estimated Cost: $${Number(w.estimated_price).toFixed(2)}`
+                          : "Estimated cost not specified"
+                      }
+                      className="flex items-center justify-between text-sm rounded-md px-1.5 py-1 hover:bg-slate-50 cursor-default"
+                    >
+                      <span className="text-slate-800">{w.item_name}</span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs text-slate-500">
+                          {w.quantity_purchased}/{w.quantity_needed}
+                        </span>
+                        <Badge
+                          variant={
+                            w.priority === "urgent"
+                              ? "red"
+                              : w.priority === "high"
+                              ? "amber"
+                              : "slate"
+                          }
+                        >
+                          {w.priority}
+                        </Badge>
+                      </div>
                     </div>
-                  </div>
-                ))
+                  ))
               )}
             </div>
           </section>

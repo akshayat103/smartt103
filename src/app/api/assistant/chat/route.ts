@@ -19,8 +19,13 @@ export async function GET(request: Request) {
     .order("updated_at", { ascending: false })
     .limit(20);
 
+  const ownedIds = new Set((sessions ?? []).map((s) => s.id));
+  const activeSessionId =
+    sessionId && ownedIds.has(sessionId)
+      ? sessionId
+      : sessions?.[0]?.id ?? null;
+
   let messages: unknown[] = [];
-  const activeSessionId = sessionId || sessions?.[0]?.id;
   if (activeSessionId) {
     const { data: msgs } = await admin
       .from("chat_messages")
@@ -30,11 +35,14 @@ export async function GET(request: Request) {
     messages = msgs ?? [];
   }
 
-  return NextResponse.json({
-    sessions: sessions ?? [],
-    activeSessionId: activeSessionId ?? null,
-    messages,
-  });
+  return NextResponse.json(
+    {
+      sessions: sessions ?? [],
+      activeSessionId,
+      messages,
+    },
+    { headers: { "Cache-Control": "no-store" } }
+  );
 }
 
 export async function POST(request: Request) {
@@ -57,6 +65,18 @@ export async function POST(request: Request) {
 
   const admin = createAdminClient();
   let sessionId = body.sessionId as string | undefined;
+
+  if (sessionId) {
+    const { data: ownedSession } = await admin
+      .from("chat_sessions")
+      .select("id")
+      .eq("id", sessionId)
+      .eq("user_id", auth.ctx.user.id)
+      .maybeSingle();
+    if (!ownedSession) {
+      sessionId = undefined;
+    }
+  }
 
   if (!sessionId) {
     const { data: session, error: sessErr } = await admin

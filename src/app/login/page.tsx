@@ -1,12 +1,18 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Compass } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
 export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const err = params.get("error");
+    if (err) setError(err);
+  }, []);
 
   async function handleGoogleSignIn() {
     setLoading(true);
@@ -75,6 +81,15 @@ export default function LoginPage() {
           </svg>
           {loading ? "Signing in..." : "Sign in with Google"}
         </button>
+
+        <div className="mt-4 text-center">
+          <a
+            href="/public-wishlist"
+            className="inline-flex items-center justify-center gap-1.5 text-sm font-medium text-emerald-700 hover:underline"
+          >
+            Want to donate gear? View Troop Wishlist →
+          </a>
+        </div>
 
         <p className="mt-6 text-center text-xs text-slate-500">
           New members require Troop Admin approval unless pre-invited.

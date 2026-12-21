@@ -33,6 +33,7 @@ export default function AssistantPage() {
   const [sending, setSending] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ChatSession | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
@@ -99,12 +100,28 @@ export default function AssistantPage() {
   async function handleSyncKnowledge() {
     setSyncing(true);
     setError(null);
-    const res = await fetch("/api/assistant/sync", { method: "POST" });
-    const data = await res.json();
-    if (!res.ok) {
-      setError(data.error || "Knowledge sync failed");
+    setNotice(null);
+    try {
+      const res = await fetch("/api/assistant/sync", { method: "POST" });
+      const textBody = await res.text();
+      let data: { error?: string; indexedDocs?: number } = {};
+      try {
+        data = textBody ? JSON.parse(textBody) : {};
+      } catch {
+        data = { error: textBody || `Sync failed (${res.status})` };
+      }
+      if (!res.ok) {
+        setError(data.error || `Knowledge sync failed (${res.status})`);
+      } else {
+        setNotice(
+          `Troop knowledge synced (${data.indexedDocs ?? 0} document(s) updated).`
+        );
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Knowledge sync failed");
+    } finally {
+      setSyncing(false);
     }
-    setSyncing(false);
   }
 
   async function handleDeleteSession(sessionId: string) {
@@ -257,6 +274,9 @@ export default function AssistantPage() {
           )}
           {error && (
             <div className="rounded-lg bg-rose-50 p-3 text-xs text-rose-700">{error}</div>
+          )}
+          {notice && (
+            <div className="rounded-lg bg-emerald-50 p-3 text-xs text-emerald-800">{notice}</div>
           )}
           <div ref={messagesEndRef} />
         </div>

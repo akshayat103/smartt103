@@ -2,23 +2,11 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import {
-  Printer,
-  Plus,
-  CheckCircle2,
-  ArrowDownToLine,
-  Pencil,
-  ClipboardCheck,
-  ChevronDown,
-  ChevronRight,
-  MapPin,
-  ExternalLink,
-} from "lucide-react";
+import { Printer, Plus, CheckCircle2, ArrowDownToLine, Pencil, ClipboardCheck } from "lucide-react";
 import { Badge } from "@/components/ui";
-import { compressImageForUpload } from "@/lib/image-compress";
 import { OutingRsvpPanel } from "@/components/OutingRsvpPanel";
 import { OutingPatrolsPanel } from "@/components/OutingPatrolsPanel";
-import { LEADERSHIP_ROLES, hasAnyRole } from "@/lib/rbac";
+import { LEADERSHIP_ROLES, hasAnyRole, hasPermission } from "@/lib/rbac";
 import {
   CAMPING_CHECKLIST_SECTIONS,
   CHECKLIST_ITEM_LINKS,
@@ -37,16 +25,6 @@ interface OutingDetail {
   status: string;
   rsvp_enabled?: boolean;
   details?: OutingDetails;
-  leader_emails?: Record<string, string>;
-  spl_user_ids?: string[];
-  spl_emails?: string[];
-  patrols?: Array<{
-    id: string;
-    name: string;
-    patrolLeaderId: string | null;
-    assistantPatrolLeaderId: string | null;
-    memberIds: string[];
-  }>;
   selected_checklist_items?: string[];
   participants?: Array<{
     id: string;
@@ -68,9 +46,6 @@ interface OutingDetail {
     status: string;
     checkout_condition: string | null;
     return_condition: string | null;
-    notes?: string | null;
-    responsible_user?: { id: string; full_name: string; email: string } | null;
-    requester?: { id: string; full_name: string; email: string } | null;
     item: {
       id: string;
       name: string;
@@ -78,6 +53,7 @@ interface OutingDetail {
       storage_location: string | null;
     };
     unit?: { unit_label: string } | null;
+    responsible_user?: { full_name: string } | null;
   }>;
 }
 
@@ -91,32 +67,22 @@ export default function OutingDetailPage() {
   const [canManageRsvp, setCanManageRsvp] = useState(false);
   const [isOutingAdmin, setIsOutingAdmin] = useState(false);
   const [canManageEquipment, setCanManageEquipment] = useState(false);
-  const [canRequestEquipment, setCanRequestEquipment] = useState(false);
+  const [canRequestGear, setCanRequestGear] = useState(false);
+  const [reqForm, setReqForm] = useState({
+    item_id: "",
+    quantity: 1,
+    checkout_date: new Date().toISOString().slice(0, 10),
+    expected_return_date: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
+  });
+  const [reqNotice, setReqNotice] = useState<string | null>(null);
   const [scoutLeaderOptions, setScoutLeaderOptions] = useState<string[]>([]);
   const [adultLeaderOptions, setAdultLeaderOptions] = useState<string[]>([]);
-  const [leaderEmailByName, setLeaderEmailByName] = useState<Record<string, string>>({});
   const [selectedChecklist, setSelectedChecklist] = useState<string[]>([]);
   const [savingChecklist, setSavingChecklist] = useState(false);
   const [outing, setOuting] = useState<OutingDetail | null>(null);
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [assignForm, setAssignForm] = useState({
-    item_id: "",
-    quantity: 1,
-    patrol_name: "Troop",
-  });
-  const [checkoutTarget, setCheckoutTarget] = useState<{
-    id: string;
-    itemId: string;
-    name: string;
-    patrolName: string;
-  } | null>(null);
-  const [checkoutForm, setCheckoutForm] = useState({
-    unit_id: "",
-    unit_label: "",
-    condition: "good",
-  });
-  const [checkingOut, setCheckingOut] = useState(false);
+  const [assignForm, setAssignForm] = useState({ item_id: "", quantity: 1 });
   const [returnTarget, setReturnTarget] = useState<{
     id: string;
     name: string;
@@ -132,15 +98,12 @@ export default function OutingDetailPage() {
   const [returnPhoto, setReturnPhoto] = useState<File | null>(null);
   const [returning, setReturning] = useState(false);
   const [showEditDetails, setShowEditDetails] = useState(false);
-  const [locationExpanded, setLocationExpanded] = useState(false);
   const [detailsForm, setDetailsForm] = useState({
     name: "",
     outing_type: "campout",
     start_date: "",
     end_date: "",
     location: "",
-    locationAddress: "",
-    googleMapsUrl: "",
     status: "planned",
     scoutLeader: "TBD",
     adultLeader: "TBD",
@@ -167,77 +130,30 @@ export default function OutingDetailPage() {
       participant_name: string;
       participant_type: string;
       rsvp_status: string;
-      role?: string | null;
-      user?: { email?: string } | null;
     }>;
     const candRows = (rsvpRes.splCandidates ?? []) as Array<{
       full_name: string;
-      email?: string;
       isRegisteredScout?: boolean;
     }>;
-
-    const emailMap: Record<string, string> = {
-      ...(oRes.outing?.leader_emails ?? {}),
-    };
-    for (const c of candRows) {
-      if (c.full_name && c.email) {
-        emailMap[c.full_name.trim().toLowerCase()] = c.email.trim();
-      }
-    }
-    for (const r of respRows) {
-      let respEmail = r.user?.email || "";
-      if (r.role && r.role.startsWith("{")) {
-        try {
-          const parsed = JSON.parse(r.role) as { answers?: Record<string, string> };
-          respEmail =
-            parsed.answers?.scout_email || parsed.answers?.parents_email || respEmail;
-        } catch {
-          // ignore
-        }
-      }
-      if (r.participant_name && respEmail && !emailMap[r.participant_name.trim().toLowerCase()]) {
-        emailMap[r.participant_name.trim().toLowerCase()] = respEmail.trim();
-      }
-    }
-    for (const p of oRes.outing?.participants ?? []) {
-      let pEmail = p.user?.email || "";
-      if (p.role && p.role.startsWith("{")) {
-        try {
-          const parsed = JSON.parse(p.role) as { answers?: Record<string, string> };
-          pEmail = parsed.answers?.scout_email || parsed.answers?.parents_email || pEmail;
-        } catch {
-          // ignore
-        }
-      }
-      if (p.participant_name && pEmail && !emailMap[p.participant_name.trim().toLowerCase()]) {
-        emailMap[p.participant_name.trim().toLowerCase()] = pEmail.trim();
-      }
-    }
-    setLeaderEmailByName(emailMap);
-
-    const formatLeaderOption = (name: string) => {
-      const em = emailMap[name.trim().toLowerCase()];
-      return em ? `${name} (${em})` : name;
-    };
 
     const scoutSet = new Set<string>();
     for (const r of respRows) {
       if (r.rsvp_status === "confirmed" && r.participant_type === "scout") {
-        scoutSet.add(formatLeaderOption(r.participant_name));
+        scoutSet.add(r.participant_name);
       }
     }
     for (const c of candRows) {
-      if (c.isRegisteredScout) scoutSet.add(formatLeaderOption(c.full_name));
+      if (c.isRegisteredScout) scoutSet.add(c.full_name);
     }
 
     const adultSet = new Set<string>();
     for (const r of respRows) {
       if (r.rsvp_status === "confirmed" && r.participant_type === "adult") {
-        adultSet.add(formatLeaderOption(r.participant_name));
+        adultSet.add(r.participant_name);
       }
     }
     for (const c of candRows) {
-      if (!c.isRegisteredScout) adultSet.add(formatLeaderOption(c.full_name));
+      if (!c.isRegisteredScout) adultSet.add(c.full_name);
     }
 
     setScoutLeaderOptions(Array.from(scoutSet));
@@ -245,38 +161,9 @@ export default function OutingDetailPage() {
     const userRoles: RoleName[] = meRes.user?.roles ?? [];
     const canEditEquip = hasAnyRole(userRoles, LEADERSHIP_ROLES);
     setCanManageEquipment(canEditEquip);
-
-    const meEmail = String(meRes.user?.email ?? "").trim().toLowerCase();
-    const meName = String(meRes.user?.full_name ?? "").trim().toLowerCase();
-    const loadedOuting = oRes.outing as OutingDetail | undefined;
-    const plIds = new Set(
-      (loadedOuting?.patrols ?? [])
-        .map((p) => p.patrolLeaderId)
-        .filter((pid): pid is string => Boolean(pid))
-    );
-    const isOutingPl = (loadedOuting?.participants ?? []).some((p) => {
-      if (!plIds.has(p.id)) return false;
-      let scoutEmail = "";
-      if (p.role && p.role.startsWith("{")) {
-        try {
-          const parsed = JSON.parse(p.role) as { answers?: Record<string, string> };
-          scoutEmail = (parsed.answers?.scout_email ?? "").trim().toLowerCase();
-        } catch {
-          // ignore
-        }
-      }
-      const pEmail = (scoutEmail || p.user?.email || "").trim().toLowerCase();
-      return (
-        (Boolean(pEmail) && pEmail === meEmail) ||
-        p.participant_name.trim().toLowerCase() === meName
-      );
-    });
-
-    const allowRequest =
-      canEditEquip || Boolean(rsvpRes.canManageRsvp) || isOutingPl;
-    setCanRequestEquipment(allowRequest);
-
-    if (allowRequest) {
+    const canReq = hasPermission(userRoles, "borrowing.request");
+    setCanRequestGear(canReq);
+    if (canEditEquip || canReq) {
       const invRes = await fetch("/api/inventory").then((r) => r.json());
       setInventory(invRes.items ?? []);
     }
@@ -286,6 +173,31 @@ export default function OutingDetailPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  async function handleRequestOutingGear(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setReqNotice(null);
+    const res = await fetch("/api/borrowing", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        item_id: reqForm.item_id,
+        quantity: Number(reqForm.quantity),
+        direction: "troop_to_user",
+        checkout_date: reqForm.checkout_date,
+        expected_return_date: reqForm.expected_return_date,
+        purpose: `Outing: ${outing?.name ?? outingId}`,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || "Failed to request gear");
+      return;
+    }
+    setReqForm((prev) => ({ ...prev, item_id: "", quantity: 1 }));
+    setReqNotice("Gear request submitted to the Quartermaster!");
+  }
 
   async function handleAssign(e: React.FormEvent) {
     e.preventDefault();
@@ -297,7 +209,6 @@ export default function OutingDetailPage() {
         action: "assign",
         item_id: assignForm.item_id,
         quantity: Number(assignForm.quantity),
-        patrol_name: assignForm.patrol_name || "Troop",
       }),
     });
     const data = await res.json();
@@ -305,52 +216,26 @@ export default function OutingDetailPage() {
       setError(data.error || "Failed to assign equipment");
       return;
     }
-    setAssignForm({ item_id: "", quantity: 1, patrol_name: "Troop" });
+    setAssignForm({ item_id: "", quantity: 1 });
     load();
   }
 
-  function openCheckoutModal(
-    outingInventoryId: string,
-    itemId: string,
-    itemName: string,
-    patrolName: string
-  ) {
-    setCheckoutTarget({
-      id: outingInventoryId,
-      itemId,
-      name: itemName,
-      patrolName: patrolName || "Troop",
-    });
-    setCheckoutForm({
-      unit_id: "",
-      unit_label: "",
-      condition: "good",
-    });
-  }
-
-  async function handleCheckoutSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!checkoutTarget) return;
+  async function handleCheckout(outingInventoryId: string) {
     setError(null);
-    setCheckingOut(true);
     const res = await fetch(`/api/outings/${outingId}/equipment`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         action: "checkout",
-        outing_inventory_id: checkoutTarget.id,
-        unit_id: checkoutForm.unit_id || null,
-        unit_label: checkoutForm.unit_label.trim() || null,
-        condition: checkoutForm.condition,
+        outing_inventory_id: outingInventoryId,
+        condition: "good",
       }),
     });
-    setCheckingOut(false);
     if (!res.ok) {
       const d = await res.json();
       setError(d.error || "Checkout failed");
       return;
     }
-    setCheckoutTarget(null);
     load();
   }
 
@@ -374,9 +259,8 @@ export default function OutingDetailPage() {
 
     let photoUrl: string | null = null;
     if (returnPhoto) {
-      const optimizedPhoto = await compressImageForUpload(returnPhoto);
       const fd = new FormData();
-      fd.append("file", optimizedPhoto);
+      fd.append("file", returnPhoto);
       fd.append("bucket", "outing-attachments");
       const upRes = await fetch("/api/upload", { method: "POST", body: fd });
       const upData = await upRes.json();
@@ -420,8 +304,6 @@ export default function OutingDetailPage() {
       start_date: outing.start_date,
       end_date: outing.end_date,
       location: outing.location ?? "",
-      locationAddress: outing.details?.locationAddress ?? "",
-      googleMapsUrl: outing.details?.googleMapsUrl ?? "",
       status: outing.status,
       scoutLeader: outing.details?.scoutLeader ?? "TBD",
       adultLeader: outing.details?.adultLeader ?? "TBD",
@@ -469,8 +351,6 @@ export default function OutingDetailPage() {
           eventLabel: detailsForm.eventLabel,
           permissionSlipDeadline: detailsForm.permissionSlipDeadline,
           summary: detailsForm.summary,
-          locationAddress: detailsForm.locationAddress,
-          googleMapsUrl: detailsForm.googleMapsUrl,
         },
       }),
     });
@@ -503,6 +383,9 @@ export default function OutingDetailPage() {
             <h2 className="text-2xl font-bold text-slate-900">{outing.name}</h2>
             <Badge variant="blue">{outing.outing_type}</Badge>
           </div>
+          <p className="mt-1 text-sm text-slate-600">
+            {outing.start_date} to {outing.end_date} • {outing.location || "Location TBD"}
+          </p>
         </div>
         <div className="no-print flex flex-wrap gap-2">
           <button
@@ -513,7 +396,7 @@ export default function OutingDetailPage() {
             <ClipboardCheck className="h-4 w-4" />
             RSVP Now
           </button>
-          {canManageRsvp && (
+          {isOutingAdmin && (
             <button
               type="button"
               onClick={openEditDetails}
@@ -539,63 +422,19 @@ export default function OutingDetailPage() {
         <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-5">
           <div>
             <span className="block text-[11px] font-semibold uppercase text-slate-400">
-              SPL
+              Scout Leader
             </span>
-            <div className="font-medium text-slate-900 space-y-0.5">
-              {(() => {
-                const raw = outing.details?.scoutLeader || "TBD";
-                if (raw.trim().toLowerCase() === "tbd") return "TBD";
-                return raw.split(",").map((entry, idx) => {
-                  const trimmed = entry.trim();
-                  const match = trimmed.match(/^(.*?)\s*\(([^)@\s]+@[^)\s]+)\)\s*$/);
-                  const name = match ? match[1].trim() : trimmed;
-                  const email =
-                    match?.[2]?.trim() ||
-                    leaderEmailByName[name.toLowerCase()] ||
-                    "";
-                  return (
-                    <div key={`${name}-${idx}`}>
-                      <span>{name}</span>
-                      {email && (
-                        <span className="block text-xs font-normal text-slate-500">
-                          {email}
-                        </span>
-                      )}
-                    </div>
-                  );
-                });
-              })()}
-            </div>
+            <span className="font-medium text-slate-900">
+              {outing.details?.scoutLeader || "TBD"}
+            </span>
           </div>
           <div>
             <span className="block text-[11px] font-semibold uppercase text-slate-400">
               Adult Leader
             </span>
-            <div className="font-medium text-slate-900 space-y-0.5">
-              {(() => {
-                const raw = outing.details?.adultLeader || "TBD";
-                if (raw.trim().toLowerCase() === "tbd") return "TBD";
-                return raw.split(",").map((entry, idx) => {
-                  const trimmed = entry.trim();
-                  const match = trimmed.match(/^(.*?)\s*\(([^)@\s]+@[^)\s]+)\)\s*$/);
-                  const name = match ? match[1].trim() : trimmed;
-                  const email =
-                    match?.[2]?.trim() ||
-                    leaderEmailByName[name.toLowerCase()] ||
-                    "";
-                  return (
-                    <div key={`${name}-${idx}`}>
-                      <span>{name}</span>
-                      {email && (
-                        <span className="block text-xs font-normal text-slate-500">
-                          {email}
-                        </span>
-                      )}
-                    </div>
-                  );
-                });
-              })()}
-            </div>
+            <span className="font-medium text-slate-900">
+              {outing.details?.adultLeader || "TBD"}
+            </span>
           </div>
           <div>
             <span className="block text-[11px] font-semibold uppercase text-slate-400">
@@ -615,85 +454,12 @@ export default function OutingDetailPage() {
           </div>
           <div>
             <span className="block text-[11px] font-semibold uppercase text-slate-400">
-              When
+              Location
             </span>
-            <div className="font-medium text-slate-900">
-              <span>{outing.start_date} to {outing.end_date}</span>
-              {(() => {
-                const startMs = Date.parse(outing.start_date);
-                const endMs = Date.parse(outing.end_date);
-                if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return null;
-                const nights = Math.max(0, Math.round((endMs - startMs) / 86400000));
-                const label = nights === 0 ? "Day trip" : `${nights} ${nights === 1 ? "night" : "nights"}`;
-                return (
-                  <span className="block text-xs font-normal text-slate-500">
-                    {label}
-                  </span>
-                );
-              })()}
-            </div>
+            <span className="font-medium text-slate-900">
+              {outing.location || "TBD"}
+            </span>
           </div>
-        </div>
-
-        {/* Collapsible Location Section */}
-        <div className="border-t border-slate-100 pt-3">
-          <button
-            type="button"
-            onClick={() => setLocationExpanded((prev) => !prev)}
-            className="flex w-full items-center justify-between text-left text-sm font-medium text-slate-800 hover:text-emerald-800"
-          >
-            <span className="flex items-center gap-2">
-              {locationExpanded ? (
-                <ChevronDown className="h-4 w-4 text-slate-400" />
-              ) : (
-                <ChevronRight className="h-4 w-4 text-slate-400" />
-              )}
-              <MapPin className="h-4 w-4 text-emerald-700" />
-              <span className="text-[11px] font-semibold uppercase text-slate-400">
-                Location:
-              </span>
-              <span className="font-medium text-slate-900">
-                {outing.location || "TBD"}
-              </span>
-            </span>
-          </button>
-          {locationExpanded && (
-            <div className="mt-2.5 ml-6 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs space-y-1.5">
-              <div>
-                <span className="font-semibold text-slate-700">Address: </span>
-                <span className="text-slate-600">
-                  {outing.details?.locationAddress || outing.location || "Not provided"}
-                </span>
-              </div>
-              {(() => {
-                const rawUrl = (outing.details?.googleMapsUrl || "").trim();
-                const queryTarget = (
-                  outing.details?.locationAddress ||
-                  outing.location ||
-                  ""
-                ).trim();
-                const mapsHref =
-                  rawUrl ||
-                  (queryTarget
-                    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(queryTarget)}`
-                    : "");
-                if (!mapsHref) return null;
-                return (
-                  <div>
-                    <a
-                      href={mapsHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 font-medium text-emerald-700 hover:underline"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" />
-                      Open in Google Maps
-                    </a>
-                  </div>
-                );
-              })()}
-            </div>
-          )}
         </div>
 
         {(outing.details?.summary || outing.description) && (
@@ -706,6 +472,19 @@ export default function OutingDetailPage() {
             </p>
           </div>
         )}
+
+        <div className="no-print flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+          <span className="text-xs text-slate-500">
+            Planning to attend? Please submit your RSVP before the deadline.
+          </span>
+          <button
+            type="button"
+            onClick={() => setActiveTab("rsvp")}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
+          >
+            Go to RSVP Form →
+          </button>
+        </div>
       </section>
 
       {error && (
@@ -877,46 +656,6 @@ export default function OutingDetailPage() {
                       ) : (
                         scoutRows.map((s) => {
                           const ans = parseParticipantAnswers(s.role);
-                          const splNames = new Set(
-                            (outing.details?.scoutLeader ?? "")
-                              .split(",")
-                              .map((x) => x.trim().toLowerCase())
-                              .filter((x) => x && x !== "tbd")
-                          );
-                          const splEmails = new Set(
-                            (outing.spl_emails ?? [])
-                              .map((x) => x.trim().toLowerCase())
-                              .filter(Boolean)
-                          );
-                          const scoutEmail = (
-                            ans.scout_email ||
-                            s.user?.email ||
-                            ""
-                          )
-                            .trim()
-                            .toLowerCase();
-                          const isScoutSpl =
-                            splNames.has(s.participant_name.trim().toLowerCase()) ||
-                            (Boolean(scoutEmail) && splEmails.has(scoutEmail));
-
-                          const assignedPatrol = (outing.patrols ?? []).find((p) =>
-                            p.memberIds.includes(s.id)
-                          );
-                          const patrolLabel = isScoutSpl
-                            ? "SPL"
-                            : assignedPatrol?.name || "Unassigned";
-
-                          let leadershipLabel = "—";
-                          if (isScoutSpl) {
-                            leadershipLabel = "SPL";
-                          } else if (assignedPatrol?.patrolLeaderId === s.id) {
-                            leadershipLabel = "Patrol Leader (PL)";
-                          } else if (
-                            assignedPatrol?.assistantPatrolLeaderId === s.id
-                          ) {
-                            leadershipLabel = "Asst. Patrol Leader (APL)";
-                          }
-
                           return (
                             <tr key={s.id} className="hover:bg-slate-50/60">
                               <td className="px-4 py-3 font-medium text-slate-900">
@@ -926,18 +665,10 @@ export default function OutingDetailPage() {
                                 {ans.scout_email || s.user?.email || "—"}
                               </td>
                               <td className="px-4 py-3 text-xs text-slate-600">
-                                {isScoutSpl ? (
-                                  <Badge variant="green">SPL</Badge>
-                                ) : (
-                                  patrolLabel
-                                )}
+                                {s.patrol_name || "Unassigned"}
                               </td>
                               <td className="px-4 py-3 text-xs text-slate-600">
-                                {isScoutSpl ? (
-                                  <Badge variant="green">SPL</Badge>
-                                ) : (
-                                  leadershipLabel
-                                )}
+                                {ans.leadership_role || "—"}
                               </td>
                               <td className="px-4 py-3 text-xs text-slate-600">
                                 {ans.dietary_restrictions || "None"}
@@ -1182,8 +913,79 @@ export default function OutingDetailPage() {
         )}
       </section>
 
-      {/* Request / Assign Equipment Form */}
-      {canRequestEquipment && (
+      {/* Request Gear for This Outing (Dropdown Menu) */}
+      {canRequestGear && !canManageEquipment && (
+        <form
+          onSubmit={handleRequestOutingGear}
+          className="no-print flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4"
+        >
+          <div className="flex-1 min-w-[220px]">
+            <label className="block text-xs font-medium text-slate-700">
+              Request Troop Gear for {outing.name}
+            </label>
+            <select
+              required
+              value={reqForm.item_id}
+              onChange={(e) => setReqForm({ ...reqForm, item_id: e.target.value })}
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            >
+              <option value="">Select equipment...</option>
+              {inventory
+                .filter((it) => it.available_quantity > 0)
+                .map((it) => (
+                  <option key={it.id} value={it.id}>
+                    {it.name} (Available: {it.available_quantity} / {it.quantity_owned})
+                  </option>
+                ))}
+            </select>
+          </div>
+          <div className="w-24">
+            <label className="block text-xs font-medium text-slate-700">Quantity</label>
+            <input
+              type="number"
+              min={1}
+              required
+              value={reqForm.quantity}
+              onChange={(e) => setReqForm({ ...reqForm, quantity: Number(e.target.value) })}
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-700">Checkout</label>
+            <input
+              type="date"
+              required
+              value={reqForm.checkout_date}
+              onChange={(e) => setReqForm({ ...reqForm, checkout_date: e.target.value })}
+              className="mt-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-700">Return</label>
+            <input
+              type="date"
+              required
+              value={reqForm.expected_return_date}
+              onChange={(e) =>
+                setReqForm({ ...reqForm, expected_return_date: e.target.value })
+              }
+              className="mt-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <button
+            type="submit"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800"
+          >
+            Request Gear
+          </button>
+          {reqNotice && (
+            <p className="w-full text-xs font-medium text-emerald-700">{reqNotice}</p>
+          )}
+        </form>
+      )}
+
+      {/* Assign Equipment Form */}
+      {canManageEquipment && (
         <form
           onSubmit={handleAssign}
           className="no-print flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4"
@@ -1206,22 +1008,7 @@ export default function OutingDetailPage() {
             ))}
           </select>
         </div>
-        <div className="w-44">
-          <label className="block text-xs font-medium text-slate-700">Patrol / Use</label>
-          <select
-            value={assignForm.patrol_name}
-            onChange={(e) => setAssignForm({ ...assignForm, patrol_name: e.target.value })}
-            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
-          >
-            <option value="Troop">Troop (Common Use)</option>
-            {(outing.patrols ?? []).map((p) => (
-              <option key={p.id} value={p.name}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="w-24">
+        <div className="w-28">
           <label className="block text-xs font-medium text-slate-700">Quantity</label>
           <input
             type="number"
@@ -1236,7 +1023,7 @@ export default function OutingDetailPage() {
           className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800"
         >
           <Plus className="h-4 w-4" />
-          Request
+          Assign
         </button>
         </form>
       )}
@@ -1247,8 +1034,6 @@ export default function OutingDetailPage() {
           <thead className="bg-slate-50 text-left text-xs font-semibold uppercase text-slate-500">
             <tr>
               <th className="px-4 py-3">Equipment</th>
-              <th className="px-4 py-3">Patrol</th>
-              <th className="px-4 py-3">Requested By</th>
               <th className="px-4 py-3">Required / Assigned</th>
               <th className="px-4 py-3">Available Now</th>
               <th className="px-4 py-3">Checked Out / Returned</th>
@@ -1259,14 +1044,12 @@ export default function OutingDetailPage() {
           <tbody className="divide-y divide-slate-100">
             {outing.equipment.length === 0 ? (
               <tr>
-                <td colSpan={8} className="px-4 py-8 text-center text-slate-500">
+                <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
                   No equipment assigned to this outing yet.
                 </td>
               </tr>
             ) : (
-              outing.equipment.map((eq) => {
-                const reqUser = eq.requester ?? eq.responsible_user;
-                return (
+              outing.equipment.map((eq) => (
                 <tr key={eq.id}>
                   <td className="px-4 py-3 font-medium text-slate-900">
                     {eq.item.name}
@@ -1276,19 +1059,6 @@ export default function OutingDetailPage() {
                     <div className="text-xs font-normal text-slate-500">
                       Location: {eq.item.storage_location || "N/A"}
                     </div>
-                  </td>
-                  <td className="px-4 py-3 text-xs text-slate-700">
-                    {eq.notes || "Troop"}
-                  </td>
-                  <td className="px-4 py-3 text-xs text-slate-700">
-                    {reqUser ? (
-                      <div>
-                        <div className="font-medium text-slate-900">{reqUser.full_name}</div>
-                        <div className="text-[11px] text-slate-500">{reqUser.email}</div>
-                      </div>
-                    ) : (
-                      <span className="text-slate-400">—</span>
-                    )}
                   </td>
                   <td className="px-4 py-3">
                     {eq.required_quantity} req / {eq.assigned_quantity} assigned
@@ -1314,14 +1084,7 @@ export default function OutingDetailPage() {
                     {canManageEquipment && eq.status === "assigned" && (
                       <button
                         type="button"
-                        onClick={() =>
-                          openCheckoutModal(
-                            eq.id,
-                            eq.item.id,
-                            eq.item.name,
-                            eq.notes || "Troop"
-                          )
-                        }
+                        onClick={() => handleCheckout(eq.id)}
                         className="inline-flex items-center gap-1 rounded-md bg-amber-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-amber-700"
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" />
@@ -1340,114 +1103,11 @@ export default function OutingDetailPage() {
                     )}
                   </td>
                 </tr>
-                );
-              })
+              ))
             )}
           </tbody>
         </table>
       </div>
-
-      {checkoutTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <form
-            onSubmit={handleCheckoutSubmit}
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl space-y-4"
-          >
-            <div>
-              <h3 className="text-lg font-bold text-slate-900">
-                Check Out: {checkoutTarget.name}
-              </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Assigning to: <strong className="text-slate-700">{checkoutTarget.patrolName}</strong>
-              </p>
-            </div>
-            {(() => {
-              const invItem = inventory.find((i) => i.id === checkoutTarget.itemId) as
-                | (InventoryItem & { units?: Array<{ id: string; unit_label: string; status: string }> })
-                | undefined;
-              const availUnits = (invItem?.units ?? []).filter((u) => u.status === "available");
-              if (availUnits.length === 0) return null;
-              return (
-                <div>
-                  <label className="block text-xs font-medium text-slate-700">
-                    Pick Existing Unit Label (optional)
-                  </label>
-                  <select
-                    value={checkoutForm.unit_id}
-                    onChange={(e) => {
-                      const uid = e.target.value;
-                      const picked = availUnits.find((u) => u.id === uid);
-                      setCheckoutForm({
-                        ...checkoutForm,
-                        unit_id: uid,
-                        unit_label: picked ? picked.unit_label : checkoutForm.unit_label,
-                      });
-                    }}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
-                  >
-                    <option value="">-- Or type a custom label below --</option>
-                    {availUnits.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.unit_label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              );
-            })()}
-            <div>
-              <label className="block text-xs font-medium text-slate-700">
-                Item Label Given to Patrol
-              </label>
-              <input
-                type="text"
-                placeholder="e.g., Tent #3 or Green Stove B"
-                value={checkoutForm.unit_label}
-                onChange={(e) =>
-                  setCheckoutForm({
-                    ...checkoutForm,
-                    unit_id: "",
-                    unit_label: e.target.value,
-                  })
-                }
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700">
-                Checkout Condition
-              </label>
-              <select
-                value={checkoutForm.condition}
-                onChange={(e) =>
-                  setCheckoutForm({ ...checkoutForm, condition: e.target.value })
-                }
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
-              >
-                <option value="new">New</option>
-                <option value="good">Good</option>
-                <option value="fair">Fair</option>
-              </select>
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setCheckoutTarget(null)}
-                className="rounded-lg border border-slate-300 px-4 py-2 text-sm"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={checkingOut}
-                className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-medium text-white hover:bg-amber-700 disabled:opacity-50"
-              >
-                {checkingOut ? "Checking Out..." : "Confirm Check Out"}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
 
       {returnTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
@@ -1592,7 +1252,7 @@ export default function OutingDetailPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700">SPL(s)</label>
+                <label className="block text-xs font-medium text-slate-700">Scout Leader(s)</label>
                 {scoutLeaderOptions.length > 0 && (
                   <select
                     value=""
@@ -1697,33 +1357,10 @@ export default function OutingDetailPage() {
               <div>
                 <label className="block text-xs font-medium text-slate-700">Location</label>
                 <input
-                  placeholder="e.g. Point Reyes"
+                  placeholder="e.g. Mission Peak"
                   value={detailsForm.location}
                   onChange={(e) =>
                     setDetailsForm({ ...detailsForm, location: e.target.value })
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">Location Address</label>
-                <input
-                  placeholder="e.g. 1 Bear Valley Rd, Point Reyes Station, CA"
-                  value={detailsForm.locationAddress}
-                  onChange={(e) =>
-                    setDetailsForm({ ...detailsForm, locationAddress: e.target.value })
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-medium text-slate-700">Google Maps Link</label>
-                <input
-                  type="url"
-                  placeholder="https://maps.google.com/..."
-                  value={detailsForm.googleMapsUrl}
-                  onChange={(e) =>
-                    setDetailsForm({ ...detailsForm, googleMapsUrl: e.target.value })
                   }
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 />

@@ -2,8 +2,7 @@ import { NextResponse } from "next/server";
 import { requireApiAuth } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ADMIN_ROLES, COMMITTEE_AND_UP, hasAnyRole } from "@/lib/rbac";
-import { isUserOutingSpl, parseOutingMeta, serializeOutingMeta } from "@/lib/outing-rsvp";
-import { syncOutingNormalizedData } from "@/lib/outing-db-sync";
+import { parseOutingMeta, serializeOutingMeta } from "@/lib/outing-rsvp";
 
 export async function GET(
   _req: Request,
@@ -19,13 +18,12 @@ export async function GET(
     .select(
       `*,
       organizer:users!outings_organizer_id_fkey(id, full_name, email),
-      participants:outing_participants(*, user:users!outing_participants_user_id_fkey(id, full_name, email)),
+      participants:outing_participants(*, user:users(id, full_name, email)),
       equipment:outing_inventory(
         *,
         item:inventory_items(id, name, brand, model, quantity_owned, available_quantity, storage_location),
         unit:inventory_item_units(id, unit_label, condition, status),
-        responsible_user:users!outing_inventory_responsible_user_id_fkey(id, full_name, email),
-        requester:users!outing_inventory_requested_by_fkey(id, full_name, email)
+        responsible_user:users!outing_inventory_responsible_user_id_fkey(id, full_name, email)
       )`
     )
     .eq("id", id)
@@ -36,50 +34,6 @@ export async function GET(
   }
 
   const meta = parseOutingMeta(outing.notes);
-
-  // Resolve emails for SPL and Adult Leader names so all viewers see Name + Email
-  const leaderEmails: Record<string, string> = {};
-  const leaderRawNames = [
-    ...(meta.details?.scoutLeader ?? "").split(","),
-    ...(meta.details?.adultLeader ?? "").split(","),
-  ]
-    .map((s) => s.replace(/\s*\([^)]*\)\s*$/, "").trim())
-    .filter((s) => s.length > 0 && s.toLowerCase() !== "tbd");
-
-  if (leaderRawNames.length > 0) {
-    const { data: userRows } = await admin
-      .from("users")
-      .select("full_name, email")
-      .eq("status", "active");
-    for (const u of userRows ?? []) {
-      if (u.full_name && u.email) {
-        leaderEmails[u.full_name.trim().toLowerCase()] = u.email.trim();
-      }
-    }
-    for (const part of outing.participants ?? []) {
-      let pEmail = (part.user as { email?: string } | null)?.email || "";
-      if (part.role && String(part.role).startsWith("{")) {
-        try {
-          const parsed = JSON.parse(String(part.role)) as {
-            answers?: Record<string, string>;
-          };
-          pEmail =
-            parsed.answers?.scout_email || parsed.answers?.parents_email || pEmail;
-        } catch {
-          // ignore
-        }
-      }
-      if (
-        part.participant_name &&
-        pEmail &&
-        !leaderEmails[String(part.participant_name).trim().toLowerCase()]
-      ) {
-        leaderEmails[String(part.participant_name).trim().toLowerCase()] =
-          pEmail.trim();
-      }
-    }
-  }
-
   const patrolByMemberId = new Map<string, string>();
   for (const p of meta.patrols ?? []) {
     for (const mid of p.memberIds ?? []) {
@@ -98,11 +52,8 @@ export async function GET(
       ...outing,
       participants: enrichedParticipants,
       details: meta.details,
-      leader_emails: leaderEmails,
       rsvp_enabled: meta.rsvpForm.enabled,
       spl_user_ids: meta.splUserIds,
-      spl_emails: meta.splEmails ?? [],
-      patrols: meta.patrols ?? [],
       selected_checklist_items: meta.selectedChecklistItems ?? [],
     },
   });
@@ -129,9 +80,13 @@ export async function PATCH(
   }
 
   const meta = parseOutingMeta(existing.notes);
+  const emailMatch = (meta.splEmails ?? []).some(
+    (e) => e.trim().toLowerCase() === auth.ctx.user.email.trim().toLowerCase()
+  );
   const canEdit =
     hasAnyRole(auth.ctx.roles, COMMITTEE_AND_UP) ||
-    isUserOutingSpl(meta, auth.ctx.user);
+    meta.splUserIds.includes(auth.ctx.user.id) ||
+    emailMatch;
   if (!canEdit) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -175,12 +130,6 @@ export async function PATCH(
         body.details.permissionSlipDeadline ?? meta.details.permissionSlipDeadline ?? ""
       ),
       summary: String(body.details.summary ?? meta.details.summary ?? ""),
-      locationAddress: String(
-        body.details.locationAddress ?? meta.details.locationAddress ?? ""
-      ),
-      googleMapsUrl: String(
-        body.details.googleMapsUrl ?? meta.details.googleMapsUrl ?? ""
-      ),
     };
     metaChanged = true;
   }
@@ -198,10 +147,6 @@ export async function PATCH(
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-
-  if (metaChanged) {
-    await syncOutingNormalizedData(admin, id, meta);
   }
 
   return NextResponse.json({
