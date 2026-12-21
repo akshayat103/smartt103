@@ -49,6 +49,7 @@ interface OutingDetail {
   selected_checklist_items?: string[];
   participants?: Array<{
     id: string;
+    user_id?: string | null;
     participant_name: string;
     participant_type: string;
     patrol_name: string | null;
@@ -808,8 +809,9 @@ export default function OutingDetailPage() {
                           );
                           const scoutEmail = (ans.scout_email || s.user?.email || "").trim().toLowerCase();
                           const scoutName = (s.participant_name || "").trim().toLowerCase();
+                          const scoutUserId = s.user_id ?? s.user?.id ?? null;
                           const isSpl =
-                            (s.user_id ? splIdSet.has(s.user_id) : false) ||
+                            (scoutUserId ? splIdSet.has(scoutUserId) : false) ||
                             (scoutEmail ? splEmailSet.has(scoutEmail) : false) ||
                             (scoutName ? splNameSet.has(scoutName) : false);
                           const assignedPatrol = (outing.patrols ?? []).find((p) =>
