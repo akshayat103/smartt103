@@ -18,7 +18,7 @@ export async function GET(
     .select(
       `*,
       organizer:users!outings_organizer_id_fkey(id, full_name, email),
-      participants:outing_participants(*, user:users(id, full_name, email)),
+      participants:outing_participants(*, user:users!outing_participants_user_id_fkey(id, full_name, email)),
       equipment:outing_inventory(
         *,
         item:inventory_items(id, name, brand, model, quantity_owned, available_quantity, storage_location),
@@ -47,10 +47,39 @@ export async function GET(
     })
   );
 
+  // Resolve requester user details safely even before migration 005 is applied
+  const requesterIds = Array.from(
+    new Set(
+      (outing.equipment ?? [])
+        .map((eq: { requested_by?: string | null }) => eq.requested_by)
+        .filter((uid: string | null | undefined): uid is string => Boolean(uid))
+    )
+  );
+  const requesterMap = new Map<
+    string,
+    { id: string; full_name: string; email: string }
+  >();
+  if (requesterIds.length > 0) {
+    const { data: reqUsers } = await admin
+      .from("users")
+      .select("id, full_name, email")
+      .in("id", requesterIds);
+    for (const u of reqUsers ?? []) {
+      requesterMap.set(u.id, u);
+    }
+  }
+  const enrichedEquipment = (outing.equipment ?? []).map(
+    (eq: { requested_by?: string | null }) => ({
+      ...eq,
+      requester: eq.requested_by ? (requesterMap.get(eq.requested_by) ?? null) : null,
+    })
+  );
+
   return NextResponse.json({
     outing: {
       ...outing,
       participants: enrichedParticipants,
+      equipment: enrichedEquipment,
       details: meta.details,
       rsvp_enabled: meta.rsvpForm.enabled,
       spl_user_ids: meta.splUserIds,

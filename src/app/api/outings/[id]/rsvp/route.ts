@@ -81,7 +81,7 @@ export async function GET(
   if (canManageRsvp) {
     const { data: allRows } = await admin
       .from("outing_participants")
-      .select("*, user:users(id, full_name, email, dashboard_preferences)")
+      .select("*, user:users!outing_participants_user_id_fkey(id, full_name, email, dashboard_preferences)")
       .eq("outing_id", outingId)
       .order("created_at", { ascending: false });
     responses = allRows ?? [];
