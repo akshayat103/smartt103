@@ -76,9 +76,7 @@ export default function WishlistPage() {
         ["super_admin", "troop_admin", "scoutmaster", "quartermaster"].includes(r)
       )
     );
-    setCanCommitWishlist(
-      roles.some((r: string) => r !== "scout")
-    );
+    setCanCommitWishlist(true);
     setItems(data.items ?? []);
     setLoading(false);
   }

@@ -20,10 +20,7 @@ export default function InventoryPage() {
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [spendingItems, setSpendingItems] = useState<InventoryItem[]>([]);
   const [storageLocations, setStorageLocations] = useState<string[]>([
-    "Troop Shed",
     "With Parents",
-    "Quartermaster Garage",
-    "Trailer",
   ]);
   const [showNewLocationInput, setShowNewLocationInput] = useState(false);
   const [newLocationName, setNewLocationName] = useState("");
@@ -117,10 +114,7 @@ export default function InventoryPage() {
     }
     const mergedLocs = Array.from(
       new Set([
-        "Troop Shed",
         "With Parents",
-        "Quartermaster Garage",
-        "Trailer",
         ...(itemsRes.storageLocations ?? []),
         ...savedCustomLocs,
       ])
@@ -692,8 +686,8 @@ export default function InventoryPage() {
         </div>
       )}
 
-      {/* Spending by Category hidden for now per request */}
-      {false && canViewSpending && !loading && spendingItems.length > 0 && (
+      {/* Spending by Category (Visible only to Super Admin, Troop Admin, Scoutmaster, Quartermaster) */}
+      {canManageInventory && !loading && spendingItems.length > 0 && (
         <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="font-semibold text-slate-900">Spending by Category</h3>

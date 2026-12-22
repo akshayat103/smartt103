@@ -7,7 +7,7 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireApiAuth({ permission: "wishlist.commit" });
+  const auth = await requireApiAuth();
   if (auth.error) return auth.error;
 
   const { id: wishlistItemId } = await context.params;
