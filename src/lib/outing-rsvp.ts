@@ -331,6 +331,7 @@ export const DEFAULT_RSVP_FIELDS: RsvpField[] = [
     type: "select",
     required: false,
     options: [
+      "No rank",
       "Scout",
       "Tenderfoot",
       "Second Class",
@@ -538,6 +539,58 @@ export function parseOutingMeta(rawNotes?: string | null): OutingMeta {
 
   try {
     const parsed = JSON.parse(jsonStr) as Partial<OutingMeta>;
+    const rawFields =
+      parsed.rsvpForm &&
+      Array.isArray(parsed.rsvpForm.fields) &&
+      parsed.rsvpForm.fields.length > 0 &&
+      (parsed.rsvpForm.fields.length > 4 ||
+        parsed.rsvpForm.fields.some((f) => f.type === "section"))
+        ? parsed.rsvpForm.fields.filter(
+            (f) => f.id !== "patrol" && f.id !== "gear_notes"
+          )
+        : DEFAULT_RSVP_FIELDS;
+
+    // Ensure Scout Rank dropdown exists right after the leadership question (same page)
+    const RANK_OPTIONS = [
+      "No rank",
+      "Scout",
+      "Tenderfoot",
+      "Second Class",
+      "First Class",
+      "Star",
+      "Life",
+      "Eagle",
+    ];
+    let normalizedFields = rawFields.map((f) =>
+      f.id === "scout_rank" || f.label.toLowerCase() === "scout rank"
+        ? { ...f, options: RANK_OPTIONS }
+        : f
+    );
+    const hasRankField = normalizedFields.some(
+      (f) => f.id === "scout_rank" || f.label.toLowerCase() === "scout rank"
+    );
+    if (!hasRankField) {
+      const leadIdx = normalizedFields.findIndex(
+        (f) =>
+          f.id === "leadership_role" ||
+          f.label.toLowerCase().includes("patrol leader") ||
+          f.label.toLowerCase().includes("lead the event")
+      );
+      if (leadIdx >= 0) {
+        normalizedFields = [
+          ...normalizedFields.slice(0, leadIdx + 1),
+          {
+            id: "scout_rank",
+            label: "Scout Rank",
+            type: "select",
+            required: false,
+            options: RANK_OPTIONS,
+          },
+          ...normalizedFields.slice(leadIdx + 1),
+        ];
+      }
+    }
+
     return {
       plainNotes,
       splUserIds: Array.isArray(parsed.splUserIds) ? parsed.splUserIds : [],
@@ -547,15 +600,7 @@ export function parseOutingMeta(rawNotes?: string | null): OutingMeta {
             enabled: Boolean(parsed.rsvpForm.enabled),
             title: parsed.rsvpForm.title || "Outing RSVP",
             instructions: parsed.rsvpForm.instructions || "",
-            fields:
-              Array.isArray(parsed.rsvpForm.fields) &&
-              parsed.rsvpForm.fields.length > 0 &&
-              (parsed.rsvpForm.fields.length > 4 ||
-                parsed.rsvpForm.fields.some((f) => f.type === "section"))
-                ? parsed.rsvpForm.fields.filter(
-                    (f) => f.id !== "patrol" && f.id !== "gear_notes"
-                  )
-                : DEFAULT_RSVP_FIELDS,
+            fields: normalizedFields,
           }
         : defaultMeta.rsvpForm,
       details: {

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Plus, Calendar, MapPin, Pencil, Archive, ArchiveRestore, ChevronDown, ChevronRight } from "lucide-react";
+import { Plus, Calendar, MapPin, Pencil, Archive, ArchiveRestore, ChevronDown, ChevronRight, Trash2, Lock, Unlock } from "lucide-react";
 import { Badge, EmptyState } from "@/components/ui";
 import BorrowingPage from "../borrowing/page";
 
@@ -36,6 +36,8 @@ export default function OutingsPage() {
   const [loading, setLoading] = useState(true);
   const [showAdd, setShowAdd] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<OutingRow | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [editTarget, setEditTarget] = useState<OutingRow | null>(null);
   const [editForm, setEditForm] = useState({
     name: "",
@@ -145,6 +147,38 @@ export default function OutingsPage() {
     loadOutings();
   }
 
+  async function toggleInterestForm(o: OutingRow) {
+    setError(null);
+    const res = await fetch(`/api/outings/${o.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rsvp_enabled: !o.rsvp_enabled }),
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setError(data.error || "Failed to update Interest Form status");
+      return;
+    }
+    loadOutings();
+  }
+
+  async function handleConfirmDelete() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setError(null);
+    const res = await fetch(`/api/outings/${deleteTarget.id}`, {
+      method: "DELETE",
+    });
+    setDeleting(false);
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setError(data.error || "Failed to delete outing");
+      return;
+    }
+    setDeleteTarget(null);
+    loadOutings();
+  }
+
   const activeOutings = outings.filter((o) => !o.archived);
   const archivedOutings = outings.filter((o) => o.archived);
 
@@ -237,6 +271,18 @@ export default function OutingsPage() {
                           <>
                             <button
                               type="button"
+                              onClick={() => toggleInterestForm(o)}
+                              className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-emerald-700"
+                              title={o.rsvp_enabled ? "Close Interest Form" : "Open Interest Form"}
+                            >
+                              {o.rsvp_enabled ? (
+                                <Lock className="h-3.5 w-3.5" />
+                              ) : (
+                                <Unlock className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => openEdit(o)}
                               className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                               title="Edit Outing"
@@ -250,6 +296,14 @@ export default function OutingsPage() {
                               title="Archive Outing"
                             >
                               <Archive className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget(o)}
+                              className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                              title="Delete Outing"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
                             </button>
                           </>
                         )}
@@ -348,6 +402,37 @@ export default function OutingsPage() {
               )}
             </div>
           )}
+        </div>
+      )}
+
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl space-y-4">
+            <h3 className="text-lg font-bold text-slate-900">Delete Outing?</h3>
+            <p className="text-sm text-slate-600">
+              Are you sure you want to permanently delete{" "}
+              <span className="font-semibold text-slate-900">{deleteTarget.name}</span>? All
+              RSVPs, patrol assignments, and gear checklists for this outing will be removed.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                disabled={deleting}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                disabled={deleting}
+                className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-medium text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                {deleting ? "Deleting..." : "Delete Outing"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

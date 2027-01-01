@@ -418,6 +418,15 @@ export function OutingRsvpPanel({
     );
     const drivingChoice = drivingField ? (answers[drivingField.id] ?? "") : "";
     const isParentDriving = drivingChoice.startsWith("Drive");
+    const leadershipField = rsvpForm.fields.find(
+      (f) =>
+        f.id === "leadership_role" ||
+        f.label.toLowerCase().includes("patrol leader") ||
+        f.label.toLowerCase().includes("lead the event")
+    );
+    const leadershipChoice = leadershipField
+      ? (answers[leadershipField.id] ?? "").trim()
+      : (answers["leadership_role"] ?? "").trim();
 
     function isFieldVisible(f: RsvpField): boolean {
       const lower = f.label.toLowerCase();
@@ -426,10 +435,12 @@ export function OutingRsvpPanel({
           f.id === "scout_name" ||
           f.id === "scout_email" ||
           f.id === "leadership_role" ||
+          f.id === "scout_rank" ||
           f.id === "parent_signature_name" ||
           lower.includes("scout name") ||
           lower === "email" ||
           lower.includes("patrol leader") ||
+          lower === "scout rank" ||
           lower.includes("parent name")
         ) {
           return false;
@@ -439,7 +450,6 @@ export function OutingRsvpPanel({
         f.id === "scout_rank" ||
         lower === "scout rank"
       ) {
-        const leadershipChoice = (answers["leadership_role"] ?? "").trim();
         return (
           participantType === "scout" &&
           Boolean(leadershipChoice) &&

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import {
   Printer,
   Plus,
@@ -13,6 +13,9 @@ import {
   ChevronRight,
   MapPin,
   ExternalLink,
+  Trash2,
+  Lock,
+  Unlock,
 } from "lucide-react";
 import { Badge } from "@/components/ui";
 import { OutingRsvpPanel } from "@/components/OutingRsvpPanel";
@@ -91,6 +94,7 @@ function parseParticipantAnswers(roleField: string | null): Record<string, strin
 
 export default function OutingDetailPage() {
   const params = useParams<{ id: string }>();
+  const router = useRouter();
   const outingId = params.id;
 
   const [activeTab, setActiveTab] = useState<
@@ -148,6 +152,9 @@ export default function OutingDetailPage() {
     summary: "",
   });
   const [savingDetails, setSavingDetails] = useState(false);
+  const [togglingRsvp, setTogglingRsvp] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deletingOuting, setDeletingOuting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -360,6 +367,39 @@ export default function OutingDetailPage() {
     setShowEditDetails(true);
   }
 
+  async function handleToggleInterestForm() {
+    if (!outing) return;
+    setTogglingRsvp(true);
+    setError(null);
+    const res = await fetch(`/api/outings/${outingId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rsvp_enabled: !outing.rsvp_enabled }),
+    });
+    setTogglingRsvp(false);
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      setError(d.error || "Failed to update Interest Form status");
+      return;
+    }
+    load();
+  }
+
+  async function handleDeleteOuting() {
+    setDeletingOuting(true);
+    setError(null);
+    const res = await fetch(`/api/outings/${outingId}`, {
+      method: "DELETE",
+    });
+    setDeletingOuting(false);
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      setError(d.error || "Failed to delete outing");
+      return;
+    }
+    router.push("/outings");
+  }
+
   async function handleSaveChecklist() {
     setSavingChecklist(true);
     setError(null);
@@ -427,9 +467,12 @@ export default function OutingDetailPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-2xl font-bold text-slate-900">{outing.name}</h2>
             <Badge variant="blue">{outing.outing_type}</Badge>
+            <Badge variant={outing.rsvp_enabled ? "green" : "slate"}>
+              {outing.rsvp_enabled ? "Interest Form Open" : "Interest Form Closed"}
+            </Badge>
           </div>
         </div>
         <div className="no-print flex flex-wrap gap-2">
@@ -442,14 +485,41 @@ export default function OutingDetailPage() {
             RSVP Now
           </button>
           {isOutingAdmin && (
-            <button
-              type="button"
-              onClick={openEditDetails}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            >
-              <Pencil className="h-4 w-4" />
-              Edit Details
-            </button>
+            <>
+              <button
+                type="button"
+                disabled={togglingRsvp}
+                onClick={handleToggleInterestForm}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium ${
+                  outing.rsvp_enabled
+                    ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                    : "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                }`}
+              >
+                {outing.rsvp_enabled ? (
+                  <Lock className="h-4 w-4" />
+                ) : (
+                  <Unlock className="h-4 w-4" />
+                )}
+                {outing.rsvp_enabled ? "Close Interest Form" : "Open Interest Form"}
+              </button>
+              <button
+                type="button"
+                onClick={openEditDetails}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <Pencil className="h-4 w-4" />
+                Edit Details
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowDeleteConfirm(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700 hover:bg-rose-100"
+              >
+                <Trash2 className="h-4 w-4" />
+                Delete Outing
+              </button>
+            </>
           )}
           <button
             type="button"
@@ -1637,6 +1707,37 @@ export default function OutingDetailPage() {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {showDeleteConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl space-y-4">
+            <h3 className="text-lg font-bold text-slate-900">Delete Outing?</h3>
+            <p className="text-sm text-slate-600">
+              Are you sure you want to permanently delete{" "}
+              <span className="font-semibold text-slate-900">{outing.name}</span>? All
+              RSVPs, patrol assignments, and gear checklists for this outing will be removed.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowDeleteConfirm(false)}
+                disabled={deletingOuting}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteOuting}
+                disabled={deletingOuting}
+                className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-medium text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                {deletingOuting ? "Deleting..." : "Delete Outing"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

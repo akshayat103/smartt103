@@ -156,6 +156,10 @@ export async function PATCH(
     meta.archived = body.archived;
     metaChanged = true;
   }
+  if (typeof body.rsvp_enabled === "boolean") {
+    meta.rsvpForm.enabled = body.rsvp_enabled;
+    metaChanged = true;
+  }
   if (Array.isArray(body.spl_user_ids) && hasAnyRole(auth.ctx.roles, ADMIN_ROLES)) {
     meta.splUserIds = body.spl_user_ids.map(String);
     metaChanged = true;
@@ -197,4 +201,33 @@ export async function PATCH(
       archived: Boolean(meta.archived),
     },
   });
+}
+
+export async function DELETE(
+  _req: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const auth = await requireApiAuth({
+    roles: ["super_admin", "troop_admin", "scoutmaster"],
+  });
+  if (auth.error) return auth.error;
+
+  const { id } = await context.params;
+  const admin = createAdminClient();
+  const { data: existing } = await admin
+    .from("outings")
+    .select("id, name")
+    .eq("id", id)
+    .single();
+
+  if (!existing) {
+    return NextResponse.json({ error: "Outing not found" }, { status: 404 });
+  }
+
+  const { error } = await admin.from("outings").delete().eq("id", id);
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  return NextResponse.json({ ok: true });
 }
