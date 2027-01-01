@@ -79,6 +79,7 @@ interface OutingDetail {
     };
     unit?: { unit_label: string } | null;
     responsible_user?: { full_name: string } | null;
+    requester?: { id: string; full_name: string; email: string } | null;
   }>;
 }
 
