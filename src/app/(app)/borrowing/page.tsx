@@ -34,6 +34,7 @@ export default function BorrowingPage() {
   const [records, setRecords] = useState<BorrowRec[]>([]);
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [outings, setOutings] = useState<Array<{ id: string; name: string; start_date: string }>>([]);
+  const [isQuartermaster, setIsQuartermaster] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState({
@@ -47,15 +48,18 @@ export default function BorrowingPage() {
   });
 
   async function load() {
-    const [bRes, invRes, outRes] = await Promise.all([
+    const [bRes, invRes, outRes, meRes] = await Promise.all([
       fetch("/api/borrowing").then((r) => r.json()),
       fetch("/api/inventory").then((r) => r.json()),
       fetch("/api/outings").then((r) => r.json()),
+      fetch("/api/settings").then((r) => r.json()),
     ]);
     setRequests(bRes.requests ?? []);
     setRecords(bRes.records ?? []);
     setInventory(invRes.items ?? []);
     setOutings(outRes.outings ?? []);
+    const roles: string[] = meRes.user?.roles ?? [];
+    setIsQuartermaster(roles.includes("quartermaster"));
   }
 
   useEffect(() => {
@@ -159,7 +163,7 @@ export default function BorrowingPage() {
                       </Badge>
                     </td>
                     <td className="px-3 py-2.5 flex gap-2">
-                      {r.status === "pending" && (
+                      {isQuartermaster && r.status === "pending" && (
                         <>
                           <button
                             type="button"
@@ -177,7 +181,7 @@ export default function BorrowingPage() {
                           </button>
                         </>
                       )}
-                      {r.status === "approved" && (
+                      {isQuartermaster && r.status === "approved" && (
                         <button
                           type="button"
                           onClick={() => handleAction(r.id, "checkout")}
@@ -238,7 +242,7 @@ export default function BorrowingPage() {
                       </Badge>
                     </td>
                     <td className="px-3 py-2.5">
-                      {(rec.status === "active" || rec.status === "overdue") && (
+                      {isQuartermaster && (rec.status === "active" || rec.status === "overdue") && (
                         <button
                           type="button"
                           onClick={() => handleAction(rec.id, "return")}
@@ -272,11 +276,13 @@ export default function BorrowingPage() {
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               >
                 <option value="">Select equipment...</option>
-                {inventory.map((i) => (
-                  <option key={i.id} value={i.id}>
-                    {i.name} (Avail: {i.available_quantity})
-                  </option>
-                ))}
+                {inventory
+                  .filter((i) => i.available_quantity > 0)
+                  .map((i) => (
+                    <option key={i.id} value={i.id}>
+                      {i.name} (Avail: {i.available_quantity})
+                    </option>
+                  ))}
               </select>
             </div>
             <div className="grid grid-cols-2 gap-3">

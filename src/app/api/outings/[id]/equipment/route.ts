@@ -106,23 +106,14 @@ export async function POST(
     return NextResponse.json({ outingInventoryId: data }, { status: 201 });
   }
 
-  if (action === "checkout" && !isLeaderRole) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
   if (
-    action === "return" &&
-    !isLeaderRole &&
-    !hasAnyRole(auth.ctx.roles, ["scout_leader"])
+    (action === "checkout" || action === "return") &&
+    !hasAnyRole(auth.ctx.roles, ["quartermaster"])
   ) {
-    const { data: outingRow } = await admin
-      .from("outings")
-      .select("notes")
-      .eq("id", outingId)
-      .single();
-    const meta = parseOutingMeta(outingRow?.notes ?? null);
-    if (!isUserOutingSpl(meta, auth.ctx.user)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+    return NextResponse.json(
+      { error: "Forbidden: only the Quartermaster can checkout or officially return gear" },
+      { status: 403 }
+    );
   }
 
   if (action === "checkout") {

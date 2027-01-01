@@ -16,27 +16,9 @@ export async function PATCH(
   const action = body.action as "approve" | "reject" | "checkout" | "return";
   const admin = createAdminClient();
 
-  if (action === "return") {
-    const canReturnByRole = hasAnyRole(auth.ctx.roles, [
-      ...LEADERSHIP_ROLES,
-      "scout_leader",
-    ]);
-    if (!canReturnByRole) {
-      const { data: rec } = await admin
-        .from("borrowing_records")
-        .select("borrower_id")
-        .eq("id", id)
-        .single();
-      if (!rec || rec.borrower_id !== auth.ctx.user.id) {
-        return NextResponse.json(
-          { error: "Forbidden: insufficient role" },
-          { status: 403 }
-        );
-      }
-    }
-  } else if (!hasAnyRole(auth.ctx.roles, LEADERSHIP_ROLES)) {
+  if (!hasAnyRole(auth.ctx.roles, ["quartermaster"])) {
     return NextResponse.json(
-      { error: "Forbidden: insufficient role" },
+      { error: "Forbidden: only the Quartermaster can approve, checkout, or return gear" },
       { status: 403 }
     );
   }

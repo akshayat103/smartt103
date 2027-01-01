@@ -104,8 +104,10 @@ export default function OutingDetailPage() {
   const [canManageRsvp, setCanManageRsvp] = useState(false);
   const [isOutingAdmin, setIsOutingAdmin] = useState(false);
   const [canManageEquipment, setCanManageEquipment] = useState(false);
+  const [isQuartermaster, setIsQuartermaster] = useState(false);
   const [canRequestGear, setCanRequestGear] = useState(false);
   const [canCreateChecklist, setCanCreateChecklist] = useState(false);
+  const [checklistExpanded, setChecklistExpanded] = useState(false);
   const [isScoutOnly, setIsScoutOnly] = useState(false);
   const [reqForm, setReqForm] = useState({
     item_id: "",
@@ -231,6 +233,7 @@ export default function OutingDetailPage() {
     const userRoles: RoleName[] = meRes.user?.roles ?? [];
     const canEditEquip = hasAnyRole(userRoles, LEADERSHIP_ROLES);
     setCanManageEquipment(canEditEquip);
+    setIsQuartermaster(userRoles.includes("quartermaster"));
     const scoutOnly =
       userRoles.length > 0 &&
       userRoles.every((r) => r === "scout") &&
@@ -1101,7 +1104,7 @@ export default function OutingDetailPage() {
       ) : (
         <>
       {/* Requested Gear Banner at Top of Equipment Checklist for Quartermaster / Leadership */}
-      {canManageEquipment &&
+      {isQuartermaster &&
         (pendingBorrowReqs.length > 0 ||
           outing.equipment.some(
             (eq) =>
@@ -1199,158 +1202,6 @@ export default function OutingDetailPage() {
             </div>
           </section>
         )}
-
-      {/* Camping Packing Checklist */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="font-semibold text-slate-900">
-              Camping Packing Checklist ({selectedChecklist.length} selected)
-            </h3>
-            <p className="text-xs text-slate-500">
-              {canCreateChecklist
-                ? "Leaders and the assigned SPL can pick what Scouts should bring for this event. Selected items are shown read-only to all Scouts."
-                : "Read-only packing checklist selected by your Troop Leaders / SPL for this event."}
-            </p>
-          </div>
-          {canCreateChecklist && (
-            <button
-              type="button"
-              onClick={handleSaveChecklist}
-              disabled={savingChecklist}
-              className="no-print rounded-lg bg-emerald-700 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
-            >
-              {savingChecklist ? "Saving..." : "Save Packing Checklist"}
-            </button>
-          )}
-        </div>
-
-        {canCreateChecklist ? (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {CAMPING_CHECKLIST_SECTIONS.map((sec) => {
-              const allInSec = sec.items.every((it) => selectedChecklist.includes(it));
-              return (
-                <div
-                  key={sec.category}
-                  className="rounded-lg border border-slate-200 bg-slate-50/50 p-3.5 space-y-2"
-                >
-                  <div className="flex items-center justify-between border-b border-slate-200 pb-1.5">
-                    <span className="text-xs font-bold uppercase tracking-wide text-slate-800">
-                      {sec.category}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (allInSec) {
-                          setSelectedChecklist((prev) =>
-                            prev.filter((x) => !sec.items.includes(x))
-                          );
-                        } else {
-                          setSelectedChecklist((prev) =>
-                            Array.from(new Set([...prev, ...sec.items]))
-                          );
-                        }
-                      }}
-                      className="no-print text-[11px] font-medium text-emerald-700 hover:underline"
-                    >
-                      {allInSec ? "Clear" : "Select all"}
-                    </button>
-                  </div>
-                  <div className="space-y-1.5">
-                    {sec.items.map((itemLabel) => {
-                      const checked = selectedChecklist.includes(itemLabel);
-                      const linkInfo = CHECKLIST_ITEM_LINKS[itemLabel];
-                      return (
-                        <div
-                          key={`${sec.category}-${itemLabel}`}
-                          className="flex items-start gap-2 text-xs text-slate-700"
-                          title={linkInfo?.details}
-                        >
-                          <label className="flex items-start gap-2 cursor-pointer flex-1">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={(e) => {
-                                if (e.target.checked) {
-                                  setSelectedChecklist((prev) =>
-                                    Array.from(new Set([...prev, itemLabel]))
-                                  );
-                                } else {
-                                  setSelectedChecklist((prev) =>
-                                    prev.filter((x) => x !== itemLabel)
-                                  );
-                                }
-                              }}
-                              className="mt-0.5"
-                            />
-                            <span>{itemLabel}</span>
-                          </label>
-                          {linkInfo && (
-                            <a
-                              href={linkInfo.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              title={linkInfo.details}
-                              className="no-print shrink-0 font-medium text-emerald-700 hover:underline"
-                            >
-                              {linkInfo.label} ↗
-                            </a>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        ) : selectedChecklist.length === 0 ? (
-          <p className="text-sm text-slate-500">
-            Leaders / SPL have not selected packing checklist items for this event yet.
-          </p>
-        ) : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {CAMPING_CHECKLIST_SECTIONS.map((sec) => {
-              const chosen = sec.items.filter((it) => selectedChecklist.includes(it));
-              if (chosen.length === 0) return null;
-              return (
-                <div
-                  key={sec.category}
-                  className="rounded-lg border border-slate-200 bg-slate-50/50 p-3.5 space-y-2"
-                >
-                  <div className="border-b border-slate-200 pb-1.5 text-xs font-bold uppercase tracking-wide text-slate-800">
-                    {sec.category}
-                  </div>
-                  <ul className="space-y-1 text-xs text-slate-700 list-disc pl-4">
-                    {chosen.map((itemLabel) => {
-                      const linkInfo = CHECKLIST_ITEM_LINKS[itemLabel];
-                      return (
-                        <li
-                          key={`${sec.category}-${itemLabel}`}
-                          title={linkInfo?.details}
-                        >
-                          <span>{itemLabel}</span>
-                          {linkInfo && (
-                            <a
-                              href={linkInfo.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              title={linkInfo.details}
-                              className="no-print ml-1.5 font-medium text-emerald-700 hover:underline"
-                            >
-                              ({linkInfo.label} ↗)
-                            </a>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
 
       {/* Request Gear for This Outing (Dropdown Menu) */}
       {canRequestGear && !canManageEquipment && (() => {
@@ -1498,11 +1349,13 @@ export default function OutingDetailPage() {
             className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
           >
             <option value="">Select inventory item...</option>
-            {inventory.map((it) => (
-              <option key={it.id} value={it.id}>
-                {it.name} (Available: {it.available_quantity} / {it.quantity_owned})
-              </option>
-            ))}
+            {inventory
+              .filter((it) => it.available_quantity > 0)
+              .map((it) => (
+                <option key={it.id} value={it.id}>
+                  {it.name} (Available: {it.available_quantity} / {it.quantity_owned})
+                </option>
+              ))}
           </select>
         </div>
         <div className="w-28">
@@ -1578,7 +1431,7 @@ export default function OutingDetailPage() {
                     </Badge>
                   </td>
                   <td className="px-4 py-3 no-print">
-                    {canManageEquipment && eq.status === "assigned" && (
+                    {isQuartermaster && eq.status === "assigned" && (
                       <button
                         type="button"
                         onClick={() => handleCheckout(eq.id)}
@@ -1588,7 +1441,7 @@ export default function OutingDetailPage() {
                         Check Out
                       </button>
                     )}
-                    {(canManageEquipment || canCreateChecklist) && eq.status === "checked_out" && (
+                    {isQuartermaster && eq.status === "checked_out" && (
                       <button
                         type="button"
                         onClick={() => openReturnModal(eq.id, eq.item.name, eq.checked_out_quantity)}
@@ -1605,6 +1458,178 @@ export default function OutingDetailPage() {
           </tbody>
         </table>
       </div>
+
+      {/* Camping Packing Checklist (Collapsible) */}
+      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => setChecklistExpanded((prev) => !prev)}
+            className="flex items-center gap-2 text-left"
+          >
+            {checklistExpanded ? (
+              <ChevronDown className="h-4 w-4 text-slate-500" />
+            ) : (
+              <ChevronRight className="h-4 w-4 text-slate-500" />
+            )}
+            <div>
+              <h3 className="font-semibold text-slate-900">
+                Camping Packing Checklist ({selectedChecklist.length} selected)
+              </h3>
+              <p className="text-xs text-slate-500">
+                {canCreateChecklist
+                  ? "Click to expand. Leaders and the assigned SPL can pick what Scouts should bring for this event."
+                  : "Click to expand. Read-only packing checklist selected by your Troop Leaders / SPL."}
+              </p>
+            </div>
+          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setChecklistExpanded((prev) => !prev)}
+              className="no-print rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              {checklistExpanded ? "Hide" : "Show"}
+            </button>
+            {checklistExpanded && canCreateChecklist && (
+              <button
+                type="button"
+                onClick={handleSaveChecklist}
+                disabled={savingChecklist}
+                className="no-print rounded-lg bg-emerald-700 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+              >
+                {savingChecklist ? "Saving..." : "Save Packing Checklist"}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {checklistExpanded && (canCreateChecklist ? (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {CAMPING_CHECKLIST_SECTIONS.map((sec) => {
+              const allInSec = sec.items.every((it) => selectedChecklist.includes(it));
+              return (
+                <div
+                  key={sec.category}
+                  className="rounded-lg border border-slate-200 bg-slate-50/50 p-3.5 space-y-2"
+                >
+                  <div className="flex items-center justify-between border-b border-slate-200 pb-1.5">
+                    <span className="text-xs font-bold uppercase tracking-wide text-slate-800">
+                      {sec.category}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (allInSec) {
+                          setSelectedChecklist((prev) =>
+                            prev.filter((x) => !sec.items.includes(x))
+                          );
+                        } else {
+                          setSelectedChecklist((prev) =>
+                            Array.from(new Set([...prev, ...sec.items]))
+                          );
+                        }
+                      }}
+                      className="no-print text-[11px] font-medium text-emerald-700 hover:underline"
+                    >
+                      {allInSec ? "Clear" : "Select all"}
+                    </button>
+                  </div>
+                  <div className="space-y-1.5">
+                    {sec.items.map((itemLabel) => {
+                      const checked = selectedChecklist.includes(itemLabel);
+                      const linkInfo = CHECKLIST_ITEM_LINKS[itemLabel];
+                      return (
+                        <div
+                          key={`${sec.category}-${itemLabel}`}
+                          className="flex items-start gap-2 text-xs text-slate-700"
+                          title={linkInfo?.details}
+                        >
+                          <label className="flex items-start gap-2 cursor-pointer flex-1">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  setSelectedChecklist((prev) =>
+                                    Array.from(new Set([...prev, itemLabel]))
+                                  );
+                                } else {
+                                  setSelectedChecklist((prev) =>
+                                    prev.filter((x) => x !== itemLabel)
+                                  );
+                                }
+                              }}
+                              className="mt-0.5"
+                            />
+                            <span>{itemLabel}</span>
+                          </label>
+                          {linkInfo && (
+                            <a
+                              href={linkInfo.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title={linkInfo.details}
+                              className="no-print shrink-0 font-medium text-emerald-700 hover:underline"
+                            >
+                              {linkInfo.label} ↗
+                            </a>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : selectedChecklist.length === 0 ? (
+          <p className="text-sm text-slate-500">
+            Leaders / SPL have not selected packing checklist items for this event yet.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {CAMPING_CHECKLIST_SECTIONS.map((sec) => {
+              const chosen = sec.items.filter((it) => selectedChecklist.includes(it));
+              if (chosen.length === 0) return null;
+              return (
+                <div
+                  key={sec.category}
+                  className="rounded-lg border border-slate-200 bg-slate-50/50 p-3.5 space-y-2"
+                >
+                  <div className="border-b border-slate-200 pb-1.5 text-xs font-bold uppercase tracking-wide text-slate-800">
+                    {sec.category}
+                  </div>
+                  <ul className="space-y-1 text-xs text-slate-700 list-disc pl-4">
+                    {chosen.map((itemLabel) => {
+                      const linkInfo = CHECKLIST_ITEM_LINKS[itemLabel];
+                      return (
+                        <li
+                          key={`${sec.category}-${itemLabel}`}
+                          title={linkInfo?.details}
+                        >
+                          <span>{itemLabel}</span>
+                          {linkInfo && (
+                            <a
+                              href={linkInfo.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title={linkInfo.details}
+                              className="no-print ml-1.5 font-medium text-emerald-700 hover:underline"
+                            >
+                              ({linkInfo.label} ↗)
+                            </a>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </section>
 
       {returnTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
