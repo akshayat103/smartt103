@@ -29,7 +29,9 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const res = await fetch(`/api/outings/${outingId}/patrols`);
+    const res = await fetch(`/api/outings/${outingId}/patrols`, {
+      cache: "no-store",
+    });
     const data = await res.json();
     if (res.ok) {
       setScouts(data.scouts ?? []);
@@ -289,13 +291,15 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
       setError(data.error || "Failed to save patrol assignments");
       return;
     }
+    if (Array.isArray(data.patrols)) {
+      setPatrols(data.patrols);
+    }
     setPatrolsPublished(Boolean(data.patrolsPublished));
     setNotice(
       publish
         ? "Patrol assignments published to all scouts!"
         : "Patrol assignments saved as draft (not published to scouts yet)."
     );
-    load();
   }
 
   if (loading) {

@@ -12,6 +12,8 @@ import {
 import { syncOutingPatrolsNormalized } from "@/lib/outing-db-sync";
 import { recordAuditLog } from "@/lib/audit";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(
   _req: Request,
   context: { params: Promise<{ id: string }> }
