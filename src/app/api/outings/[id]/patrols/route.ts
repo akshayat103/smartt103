@@ -123,16 +123,16 @@ export async function GET(
       memberIds: filteredMembers,
       patrolLeaderId:
         p.patrolLeaderId && memberSet.has(p.patrolLeaderId) ? p.patrolLeaderId : null,
-      assistantPatrolLeaderId:
-        p.assistantPatrolLeaderId && memberSet.has(p.assistantPatrolLeaderId)
-          ? p.assistantPatrolLeaderId
-          : null,
+      assistantPatrolLeaderId: null,
     };
   });
 
+  const patrolsPublished = Boolean(meta.patrolsPublished);
+
   return NextResponse.json({
     scouts,
-    patrols: cleanedPatrols,
+    patrols: canEditPatrols || patrolsPublished ? cleanedPatrols : [],
+    patrolsPublished,
     canEditPatrols,
     rsvpEnabled: meta.rsvpForm.enabled,
   });

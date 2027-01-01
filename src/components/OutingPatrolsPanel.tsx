@@ -18,6 +18,7 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
   const [loading, setLoading] = useState(true);
   const [scouts, setScouts] = useState<ScoutOption[]>([]);
   const [patrols, setPatrols] = useState<PatrolGroup[]>([]);
+  const [patrolsPublished, setPatrolsPublished] = useState(false);
   const [canEdit, setCanEdit] = useState(false);
   const [rsvpEnabled, setRsvpEnabled] = useState(false);
   const [patrolCountInput, setPatrolCountInput] = useState(2);
@@ -69,22 +70,25 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
   }
 
   function assignScoutToPatrol(scoutId: string, targetPatrolId: string | null) {
+    const scout = scouts.find((s) => s.id === scoutId);
+    const wantsPl = scout?.leadership_interest.trim().toLowerCase() === "patrol leader";
     setPatrols((prev) =>
       prev.map((p) => {
         const withoutScout = p.memberIds.filter((id) => id !== scoutId);
         const isTarget = p.id === targetPatrolId;
         const nextMembers = isTarget ? [...withoutScout, scoutId] : withoutScout;
+        let nextPl =
+          p.patrolLeaderId && nextMembers.includes(p.patrolLeaderId)
+            ? p.patrolLeaderId
+            : null;
+        if (isTarget && !nextPl && wantsPl) {
+          nextPl = scoutId;
+        }
         return {
           ...p,
           memberIds: nextMembers,
-          patrolLeaderId:
-            p.patrolLeaderId && nextMembers.includes(p.patrolLeaderId)
-              ? p.patrolLeaderId
-              : null,
-          assistantPatrolLeaderId:
-            p.assistantPatrolLeaderId && nextMembers.includes(p.assistantPatrolLeaderId)
-              ? p.assistantPatrolLeaderId
-              : null,
+          patrolLeaderId: nextPl,
+          assistantPatrolLeaderId: null,
         };
       })
     );
@@ -129,18 +133,30 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
     const plCandidates = shuffleList(
       scouts.filter((s) => s.leadership_interest.trim().toLowerCase() === "patrol leader")
     );
-    const others = shuffleList(
-      scouts.filter((s) => s.leadership_interest.trim().toLowerCase() !== "patrol leader")
+    const otherLeaders = shuffleList(
+      scouts.filter((s) => {
+        const li = s.leadership_interest.trim().toLowerCase();
+        return Boolean(li) && li !== "patrol leader" && li !== "no" && li !== "none at all";
+      })
+    );
+    const nonLeaders = shuffleList(
+      scouts.filter((s) => {
+        const li = s.leadership_interest.trim().toLowerCase();
+        return !li || li === "no" || li === "none at all";
+      })
     );
 
-    // Place Patrol Leader candidates in separate patrols first
+    // Place Patrol Leader candidates in separate patrols first and auto-assign them as PL
     plCandidates.forEach((s, idx) => {
       const target = basePatrols[idx % basePatrols.length];
       target.memberIds.push(s.id);
+      if (!target.patrolLeaderId) {
+        target.patrolLeaderId = s.id;
+      }
     });
 
-    // Distribute remaining scouts to the patrol with fewest members
-    others.forEach((s) => {
+    // Distribute other leadership-interested scouts to the patrol with fewest members
+    otherLeaders.forEach((s) => {
       let smallest = basePatrols[0];
       for (const p of basePatrols) {
         if (p.memberIds.length < smallest.memberIds.length) {
@@ -150,18 +166,33 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
       smallest.memberIds.push(s.id);
     });
 
+    // Place scouts who did NOT request a leadership position into patrols that already have a PL
+    const patrolsWithPl = basePatrols.filter((p) => Boolean(p.patrolLeaderId));
+    const nonLeaderPool = patrolsWithPl.length > 0 ? patrolsWithPl : basePatrols;
+    nonLeaders.forEach((s) => {
+      let smallest = nonLeaderPool[0];
+      for (const p of nonLeaderPool) {
+        if (p.memberIds.length < smallest.memberIds.length) {
+          smallest = p;
+        }
+      }
+      smallest.memberIds.push(s.id);
+    });
+
     setPatrols(basePatrols);
-    setNotice("Scouts randomly distributed into patrols. Click Save Patrol Assignments to publish.");
+    setNotice(
+      "Scouts randomly distributed into patrols with Patrol Leaders assigned. Click Save for draft or Publish to release to scouts."
+    );
   }
 
-  async function handleSave() {
+  async function handleSave(publish: boolean) {
     setSaving(true);
     setError(null);
     setNotice(null);
     const res = await fetch(`/api/outings/${outingId}/patrols`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ patrols }),
+      body: JSON.stringify({ patrols, publish }),
     });
     const data = await res.json();
     setSaving(false);
@@ -169,7 +200,11 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
       setError(data.error || "Failed to save patrol assignments");
       return;
     }
-    setNotice("Patrol assignments saved!");
+    setNotice(
+      publish
+        ? "Patrol assignments published to all scouts!"
+        : "Patrol assignments saved as draft (not published to scouts yet)."
+    );
     load();
   }
 
@@ -202,47 +237,74 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
 
       {/* SPL / Leader Controls */}
       {canEdit && (
-        <section className="flex flex-wrap items-end justify-between gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-          <div className="flex flex-wrap items-end gap-3">
-            <div>
-              <label className="block text-xs font-medium text-slate-700">
-                Number of Patrols
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={10}
-                value={patrolCountInput}
-                onChange={(e) => setPatrolCountInput(Number(e.target.value))}
-                className="mt-1 w-28 rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
+        <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="flex flex-wrap items-end gap-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-700">
+                  Number of Patrols
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={10}
+                  value={patrolCountInput}
+                  onChange={(e) => setPatrolCountInput(Number(e.target.value))}
+                  className="mt-1 w-28 rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleApplyPatrolCount}
+                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Create / Update Patrols
+              </button>
+              <button
+                type="button"
+                onClick={handleRandomizePatrols}
+                disabled={scouts.length === 0}
+                className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+              >
+                Randomize Patrols
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={handleApplyPatrolCount}
-              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            >
-              Create / Update Patrols
-            </button>
-            <button
-              type="button"
-              onClick={handleRandomizePatrols}
-              disabled={scouts.length === 0}
-              className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
-            >
-              Randomize Patrols
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant={patrolsPublished ? "green" : "amber"}>
+                {patrolsPublished ? "Published to Scouts" : "Draft — Not Published"}
+              </Badge>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => handleSave(false)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                <Save className="h-4 w-4" />
+                {saving ? "Saving..." : "Save"}
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => handleSave(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+              >
+                <Save className="h-4 w-4" />
+                {saving ? "Publishing..." : "Publish"}
+              </button>
+            </div>
           </div>
-          <button
-            type="button"
-            disabled={saving}
-            onClick={handleSave}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
-          >
-            <Save className="h-4 w-4" />
-            {saving ? "Saving..." : "Save Patrol Assignments"}
-          </button>
+          <p className="text-xs text-slate-500 border-t border-slate-100 pt-2.5">
+            If you just want to save the current patrol assignment without publishing it, click{" "}
+            <strong>Save</strong>. If you want to release it to the scouts attending the event,
+            click <strong>Publish</strong>.
+          </p>
         </section>
+      )}
+
+      {!canEdit && !patrolsPublished && (
+        <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
+          Patrol assignments have not been published yet. Please check back later.
+        </div>
       )}
 
       {/* Unassigned Scouts Pool */}
@@ -343,9 +405,6 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
               .map((id) => scoutMap.get(id))
               .filter((s): s is ScoutOption => Boolean(s));
             const plName = p.patrolLeaderId ? scoutMap.get(p.patrolLeaderId)?.name : null;
-            const aplName = p.assistantPatrolLeaderId
-              ? scoutMap.get(p.assistantPatrolLeaderId)?.name
-              : null;
 
             return (
               <div
@@ -374,8 +433,8 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                   <Badge variant="slate">{members.length} Scouts</Badge>
                 </div>
 
-                {/* PL & APL Selection / Display */}
-                <div className="grid grid-cols-1 gap-2 rounded-lg bg-slate-50 p-3 text-xs sm:grid-cols-2">
+                {/* PL Selection / Display */}
+                <div className="rounded-lg bg-slate-50 p-3 text-xs">
                   <div>
                     <span className="flex items-center gap-1 font-semibold text-slate-600">
                       <Shield className="h-3 w-3 text-emerald-700" /> Patrol Leader (PL)
@@ -400,35 +459,6 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                     ) : (
                       <p className="mt-0.5 font-medium text-slate-900">
                         {plName || "TBD"}
-                      </p>
-                    )}
-                  </div>
-                  <div>
-                    <span className="font-semibold text-slate-600">
-                      Asst. Patrol Leader (APL)
-                    </span>
-                    {canEdit ? (
-                      <select
-                        value={p.assistantPatrolLeaderId ?? ""}
-                        onChange={(e) =>
-                          updatePatrol(p.id, {
-                            assistantPatrolLeaderId: e.target.value || null,
-                          })
-                        }
-                        className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs"
-                      >
-                        <option value="">Optional APL...</option>
-                        {members
-                          .filter((m) => m.id !== p.patrolLeaderId)
-                          .map((m) => (
-                            <option key={m.id} value={m.id}>
-                              {m.name}
-                            </option>
-                          ))}
-                      </select>
-                    ) : (
-                      <p className="mt-0.5 font-medium text-slate-900">
-                        {aplName || "None"}
                       </p>
                     )}
                   </div>

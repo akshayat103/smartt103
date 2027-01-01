@@ -151,6 +151,7 @@ export interface OutingMeta {
   details: OutingDetails;
   archived?: boolean;
   patrols?: PatrolGroup[];
+  patrolsPublished?: boolean;
   eventLeaders?: EventLeaderAccess[];
   selectedChecklistItems?: string[];
 }
@@ -614,6 +615,7 @@ export function parseOutingMeta(rawNotes?: string | null): OutingMeta {
       },
       archived: Boolean(parsed.archived),
       patrols: Array.isArray(parsed.patrols) ? parsed.patrols : [],
+      patrolsPublished: Boolean(parsed.patrolsPublished),
       eventLeaders: Array.isArray(parsed.eventLeaders) ? parsed.eventLeaders : [],
       selectedChecklistItems: Array.isArray(parsed.selectedChecklistItems)
         ? parsed.selectedChecklistItems
@@ -632,6 +634,7 @@ export function serializeOutingMeta(meta: OutingMeta): string {
     details: meta.details,
     archived: Boolean(meta.archived),
     patrols: meta.patrols ?? [],
+    patrolsPublished: Boolean(meta.patrolsPublished),
     eventLeaders: meta.eventLeaders ?? [],
     selectedChecklistItems: meta.selectedChecklistItems ?? [],
   });
