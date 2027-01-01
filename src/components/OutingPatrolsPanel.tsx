@@ -35,6 +35,7 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
       setScouts(data.scouts ?? []);
       const loadedPatrols: PatrolGroup[] = data.patrols ?? [];
       setPatrols(loadedPatrols);
+      setPatrolsPublished(Boolean(data.patrolsPublished));
       if (loadedPatrols.length > 0) {
         setPatrolCountInput(loadedPatrols.length);
       }
@@ -288,6 +289,7 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
       setError(data.error || "Failed to save patrol assignments");
       return;
     }
+    setPatrolsPublished(Boolean(data.patrolsPublished));
     setNotice(
       publish
         ? "Patrol assignments published to all scouts!"

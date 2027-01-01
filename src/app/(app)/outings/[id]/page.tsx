@@ -295,6 +295,10 @@ export default function OutingDetailPage() {
       );
       return;
     }
+    const returnDate =
+      outing?.end_date && outing.end_date >= reqForm.checkout_date
+        ? outing.end_date
+        : reqForm.checkout_date;
     const res = await fetch("/api/borrowing", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -303,7 +307,7 @@ export default function OutingDetailPage() {
         quantity: Number(reqForm.quantity),
         direction: "troop_to_user",
         checkout_date: reqForm.checkout_date,
-        expected_return_date: reqForm.expected_return_date,
+        expected_return_date: returnDate,
         purpose: `Outing: ${outing?.name ?? outingId}`,
       }),
     });
@@ -1412,18 +1416,6 @@ export default function OutingDetailPage() {
               required
               value={reqForm.checkout_date}
               onChange={(e) => setReqForm({ ...reqForm, checkout_date: e.target.value })}
-              className="mt-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-700">Return</label>
-            <input
-              type="date"
-              required
-              value={reqForm.expected_return_date}
-              onChange={(e) =>
-                setReqForm({ ...reqForm, expected_return_date: e.target.value })
-              }
               className="mt-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
           </div>
