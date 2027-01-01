@@ -102,24 +102,46 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
 
   function handleRandomizePatrols() {
     if (scouts.length === 0) return;
-    let basePatrols = patrols;
-    if (basePatrols.length === 0) {
-      const count = Math.max(1, Math.min(10, patrolCountInput || 2));
-      basePatrols = Array.from({ length: count }, (_, idx) => ({
-        id: `patrol-${Date.now()}-${idx + 1}`,
-        name: `Patrol ${idx + 1}`,
-        memberIds: [],
-        patrolLeaderId: null,
-        assistantPatrolLeaderId: null,
-      }));
+
+    const minPatrolsForMax8 = Math.max(1, Math.ceil(scouts.length / 8));
+    const maxPatrolsForMin5 = Math.max(1, Math.floor(scouts.length / 5));
+
+    let targetCount = patrols.length > 0 ? patrols.length : Math.max(1, Math.min(10, patrolCountInput || 2));
+    if (scouts.length >= 5) {
+      if (targetCount < minPatrolsForMax8) targetCount = minPatrolsForMax8;
+      if (targetCount > maxPatrolsForMin5) targetCount = maxPatrolsForMin5;
     } else {
-      basePatrols = basePatrols.map((p) => ({
-        ...p,
-        memberIds: [],
-        patrolLeaderId: null,
-        assistantPatrolLeaderId: null,
-      }));
+      targetCount = 1;
     }
+    targetCount = Math.max(1, Math.min(10, targetCount));
+    setPatrolCountInput(targetCount);
+
+    const existingNames = patrols.map((p) => p.name);
+    const basePatrols: PatrolGroup[] = Array.from({ length: targetCount }, (_, idx) => ({
+      id: patrols[idx]?.id ?? `patrol-${Date.now()}-${idx + 1}`,
+      name: existingNames[idx] ?? `Patrol ${idx + 1}`,
+      memberIds: [],
+      patrolLeaderId: null,
+      assistantPatrolLeaderId: null,
+    }));
+
+    const RANK_ORDER: Record<string, number> = {
+      "no rank": 0,
+      scout: 1,
+      tenderfoot: 2,
+      "second class": 3,
+      "first class": 4,
+      star: 5,
+      life: 6,
+      eagle: 7,
+    };
+    const getRankScore = (rank?: string) =>
+      RANK_ORDER[(rank ?? "").trim().toLowerCase()] ?? 0;
+    const compareLeadershipPriority = (a: ScoutOption, b: ScoutOption) => {
+      const rankDiff = getRankScore(b.scout_rank) - getRankScore(a.scout_rank);
+      if (rankDiff !== 0) return rankDiff;
+      return a.name.localeCompare(b.name);
+    };
 
     const shuffleList = <T,>(arr: T[]) => {
       const copy = [...arr];
@@ -146,42 +168,73 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
       })
     );
 
-    // Place Patrol Leader candidates in separate patrols first and auto-assign them as PL
+    const pickSmallestPatrol = (pool: PatrolGroup[]) => {
+      const under8 = pool.filter((p) => p.memberIds.length < 8);
+      const candidates = under8.length > 0 ? under8 : pool;
+      let smallest = candidates[0];
+      for (const p of candidates) {
+        if (p.memberIds.length < smallest.memberIds.length) {
+          smallest = p;
+        }
+      }
+      return smallest;
+    };
+
+    // 1. Place Patrol Leader candidates in separate patrols first
     plCandidates.forEach((s, idx) => {
       const target = basePatrols[idx % basePatrols.length];
       target.memberIds.push(s.id);
-      if (!target.patrolLeaderId) {
-        target.patrolLeaderId = s.id;
-      }
     });
 
-    // Distribute other leadership-interested scouts to the patrol with fewest members
-    otherLeaders.forEach((s) => {
-      let smallest = basePatrols[0];
-      for (const p of basePatrols) {
-        if (p.memberIds.length < smallest.memberIds.length) {
-          smallest = p;
-        }
+    // Assign PL for each patrol: highest rank wins, alphabetical tiebreaker
+    for (const p of basePatrols) {
+      const patrolPlCandidates = plCandidates
+        .filter((s) => p.memberIds.includes(s.id))
+        .sort(compareLeadershipPriority);
+      if (patrolPlCandidates.length > 0) {
+        p.patrolLeaderId = patrolPlCandidates[0].id;
       }
-      smallest.memberIds.push(s.id);
-    });
+    }
 
-    // Place scouts who did NOT request a leadership position into patrols that already have a PL
+    // 2. Distribute other leadership-interested scouts, keeping same-position requests apart when possible
+    const byPosition = new Map<string, ScoutOption[]>();
+    for (const s of otherLeaders) {
+      const key = s.leadership_interest.trim().toLowerCase();
+      if (!byPosition.has(key)) byPosition.set(key, []);
+      byPosition.get(key)!.push(s);
+    }
+    for (const [, group] of byPosition.entries()) {
+      group.forEach((s, idx) => {
+        const startIdx = idx % basePatrols.length;
+        const rotated = [
+          ...basePatrols.slice(startIdx),
+          ...basePatrols.slice(0, startIdx),
+        ];
+        const under8 = rotated.find((p) => p.memberIds.length < 8);
+        const target = under8 ?? pickSmallestPatrol(basePatrols);
+        target.memberIds.push(s.id);
+      });
+    }
+
+    // 3. Place scouts who did NOT request a leadership position into patrols that already have a PL
     const patrolsWithPl = basePatrols.filter((p) => Boolean(p.patrolLeaderId));
-    const nonLeaderPool = patrolsWithPl.length > 0 ? patrolsWithPl : basePatrols;
     nonLeaders.forEach((s) => {
-      let smallest = nonLeaderPool[0];
-      for (const p of nonLeaderPool) {
-        if (p.memberIds.length < smallest.memberIds.length) {
-          smallest = p;
-        }
-      }
-      smallest.memberIds.push(s.id);
+      const withPlUnder8 = patrolsWithPl.filter((p) => p.memberIds.length < 8);
+      const pool =
+        withPlUnder8.length > 0
+          ? withPlUnder8
+          : patrolsWithPl.length > 0 && basePatrols.every((p) => p.memberIds.length >= 8)
+            ? patrolsWithPl
+            : basePatrols;
+      const target = pickSmallestPatrol(pool);
+      target.memberIds.push(s.id);
     });
 
     setPatrols(basePatrols);
     setNotice(
-      "Scouts randomly distributed into patrols with Patrol Leaders assigned. Click Save for draft or Publish to release to scouts."
+      scouts.length < 5
+        ? `Scouts distributed (${scouts.length} confirmed — fewer than 5 scouts, so the 5–8 range cannot be met yet).`
+        : "Scouts randomly distributed into patrols of 5–8 with Patrol Leaders assigned by rank/alphabetical order. Click Save for draft or Publish to release to scouts."
     );
   }
 
@@ -298,6 +351,36 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
             <strong>Save</strong>. If you want to release it to the scouts attending the event,
             click <strong>Publish</strong>.
           </p>
+          {patrols.length > 0 && (
+            <div className="border-t border-slate-100 pt-3 space-y-2">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="font-semibold text-slate-700">Patrol Sizes:</span>
+                {patrols.map((p) => {
+                  const count = p.memberIds.length;
+                  const outOfRange = count < 5 || count > 8;
+                  return (
+                    <Badge key={p.id} variant={outOfRange ? "amber" : "green"}>
+                      {p.name}: {count} {count === 1 ? "scout" : "scouts"}
+                    </Badge>
+                  );
+                })}
+              </div>
+              {patrols.some((p) => p.memberIds.length < 5 || p.memberIds.length > 8) && (
+                <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-900">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" />
+                  <span>
+                    Recommended patrol size is <strong>5–8 scouts</strong>. Patrols outside this
+                    range:{" "}
+                    {patrols
+                      .filter((p) => p.memberIds.length < 5 || p.memberIds.length > 8)
+                      .map((p) => `${p.name} (${p.memberIds.length})`)
+                      .join(", ")}
+                    .
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
         </section>
       )}
 
