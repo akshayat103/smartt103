@@ -27,19 +27,37 @@ export async function PATCH(
         review_notes: body.review_notes ?? null,
       })
       .eq("id", id)
-      .select("*")
+      .select("*, item:inventory_items(id, name, quantity_owned, available_quantity)")
       .single();
 
     if (error || !updated) {
       return NextResponse.json({ error: error?.message ?? "Not found" }, { status: 400 });
     }
 
+    // If rejected, restore the reserved quantity back to available_quantity
+    const itemInfo = updated.item as {
+      id: string;
+      name: string;
+      quantity_owned: number;
+      available_quantity: number;
+    } | null;
+    if (action === "reject" && updated.direction === "troop_to_user" && itemInfo) {
+      const restored = Math.min(
+        itemInfo.quantity_owned,
+        (itemInfo.available_quantity ?? 0) + updated.quantity
+      );
+      await admin
+        .from("inventory_items")
+        .update({ available_quantity: restored })
+        .eq("id", itemInfo.id);
+    }
+
     await createNotification({
       userId: updated.requester_id,
       type: `borrowing_${newStatus}`,
-      title: `Borrowing Request ${action === "approve" ? "Approved" : "Rejected"}`,
-      message: `Your equipment borrowing request was ${newStatus}.`,
-      link: "/borrowing",
+      title: `Gear Request ${action === "approve" ? "Approved" : "Rejected"}`,
+      message: `Your request for ${updated.quantity}x ${itemInfo?.name ?? "equipment"}${updated.purpose ? ` (${updated.purpose})` : ""} was ${newStatus}.`,
+      link: "/outings",
     });
 
     await recordAuditLog({
@@ -53,6 +71,35 @@ export async function PATCH(
   }
 
   if (action === "checkout") {
+    // Restore reserved quantity before RPC so checkout_borrowing_request doesn't double-decrement
+    const { data: reqBefore } = await admin
+      .from("borrowing_requests")
+      .select("id, item_id, quantity, direction, status, item:inventory_items(quantity_owned, available_quantity)")
+      .eq("id", id)
+      .single();
+
+    if (
+      reqBefore &&
+      reqBefore.direction === "troop_to_user" &&
+      (reqBefore.status === "pending" || reqBefore.status === "approved")
+    ) {
+      const inv = reqBefore.item as unknown as {
+        quantity_owned: number;
+        available_quantity: number;
+      } | null;
+      if (inv) {
+        await admin
+          .from("inventory_items")
+          .update({
+            available_quantity: Math.min(
+              inv.quantity_owned,
+              (inv.available_quantity ?? 0) + reqBefore.quantity
+            ),
+          })
+          .eq("id", reqBefore.item_id);
+      }
+    }
+
     const { data: recordId, error } = await admin.rpc(
       "checkout_borrowing_request",
       {

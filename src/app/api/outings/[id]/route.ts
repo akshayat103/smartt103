@@ -124,7 +124,7 @@ export async function PATCH(
     (e) => e.trim().toLowerCase() === auth.ctx.user.email.trim().toLowerCase()
   );
   const canEdit =
-    hasAnyRole(auth.ctx.roles, COMMITTEE_AND_UP) ||
+    hasAnyRole(auth.ctx.roles, [...COMMITTEE_AND_UP, "scout_leader"]) ||
     meta.splUserIds.includes(auth.ctx.user.id) ||
     emailMatch;
   if (!canEdit) {

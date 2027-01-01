@@ -3,7 +3,7 @@ import { requireApiAuth } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { borrowingRequestSchema } from "@/lib/validation";
 import { hasAnyRole, LEADERSHIP_ROLES } from "@/lib/rbac";
-import { recordAuditLog } from "@/lib/audit";
+import { createNotification, recordAuditLog } from "@/lib/audit";
 
 export async function GET() {
   const auth = await requireApiAuth();
@@ -96,10 +96,11 @@ export async function POST(request: Request) {
     if (availErr) {
       return NextResponse.json({ error: availErr.message }, { status: 400 });
     }
-    if ((avail ?? 0) < input.quantity) {
+    if ((avail ?? 0) < input.quantity || (targetItem.available_quantity ?? 0) < input.quantity) {
+      const effectiveAvail = Math.min(avail ?? 0, targetItem.available_quantity ?? 0);
       return NextResponse.json(
         {
-          error: `Requested quantity (${input.quantity}) exceeds available (${avail ?? 0}) for those dates.`,
+          error: `Requested quantity (${input.quantity}) exceeds available (${effectiveAvail}) for those dates.`,
         },
         { status: 409 }
       );
@@ -127,6 +128,38 @@ export async function POST(request: Request) {
       { error: error?.message ?? "Failed to submit request" },
       { status: 500 }
     );
+  }
+
+  // Reserve requested quantity immediately so available = total - requested
+  if (input.direction === "troop_to_user") {
+    const nextAvail = Math.max(0, (targetItem.available_quantity ?? 0) - input.quantity);
+    await admin
+      .from("inventory_items")
+      .update({ available_quantity: nextAvail })
+      .eq("id", input.item_id);
+  }
+
+  // Notify Quartermasters (and Scoutmaster/Admins) of the new gear request
+  const { data: qmRoles } = await admin
+    .from("user_roles")
+    .select("user_id, role:roles!inner(name)")
+    .in("role.name", ["quartermaster", "super_admin", "troop_admin", "scoutmaster"]);
+
+  const recipientIds = Array.from(
+    new Set(
+      (qmRoles ?? [])
+        .map((r: { user_id: string }) => r.user_id)
+        .filter((uid) => uid && uid !== auth.ctx.user.id)
+    )
+  );
+  for (const recipientId of recipientIds) {
+    await createNotification({
+      userId: recipientId,
+      type: "borrowing_request",
+      title: "New Gear Request",
+      message: `${auth.ctx.user.full_name} requested ${input.quantity}x ${targetItem.name}${input.purpose ? ` (${input.purpose})` : ""}.`,
+      link: "/outings",
+    });
   }
 
   await recordAuditLog({

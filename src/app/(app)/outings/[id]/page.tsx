@@ -105,6 +105,7 @@ export default function OutingDetailPage() {
   const [isOutingAdmin, setIsOutingAdmin] = useState(false);
   const [canManageEquipment, setCanManageEquipment] = useState(false);
   const [canRequestGear, setCanRequestGear] = useState(false);
+  const [canCreateChecklist, setCanCreateChecklist] = useState(false);
   const [isScoutOnly, setIsScoutOnly] = useState(false);
   const [reqForm, setReqForm] = useState({
     item_id: "",
@@ -127,7 +128,20 @@ export default function OutingDetailPage() {
       expected_return_date: string;
       purpose: string | null;
       status: string;
+      created_at?: string;
       requester?: { full_name: string; email: string } | null;
+      item?: { id: string; name: string; available_quantity: number } | null;
+    }>
+  >([]);
+  const [myOutingBorrowReqs, setMyOutingBorrowReqs] = useState<
+    Array<{
+      id: string;
+      quantity: number;
+      checkout_date: string;
+      expected_return_date: string;
+      purpose: string | null;
+      status: string;
+      created_at?: string;
       item?: { id: string; name: string; available_quantity: number } | null;
     }>
   >([]);
@@ -227,30 +241,41 @@ export default function OutingDetailPage() {
     }
     const canReq = hasPermission(userRoles, "borrowing.request");
     setCanRequestGear(canReq);
+    setCanCreateChecklist(
+      Boolean(rsvpRes.canManageRsvp) ||
+        canEditEquip ||
+        userRoles.includes("scout_leader")
+    );
     if (canEditEquip || canReq) {
       const invRes = await fetch("/api/inventory").then((r) => r.json());
       setInventory(invRes.items ?? []);
     }
-    if (canEditEquip && oRes.outing?.name) {
+    if ((canEditEquip || canReq) && oRes.outing?.name) {
       const bRes = await fetch("/api/borrowing").then((r) => r.json());
       const normName = String(oRes.outing.name).trim().toLowerCase();
-      const matching = ((bRes.requests ?? []) as Array<{
+      const allForOuting = ((bRes.requests ?? []) as Array<{
         id: string;
         quantity: number;
         checkout_date: string;
         expected_return_date: string;
         purpose: string | null;
         status: string;
+        created_at?: string;
         requester?: { full_name: string; email: string } | null;
         item?: { id: string; name: string; available_quantity: number } | null;
       }>).filter((r) => {
-        if (r.status !== "pending") return false;
         const p = (r.purpose ?? "").trim().toLowerCase();
         return p === normName || p === `outing: ${normName}`;
       });
-      setPendingBorrowReqs(matching);
+      if (canEditEquip) {
+        setPendingBorrowReqs(allForOuting.filter((r) => r.status === "pending"));
+      } else {
+        setPendingBorrowReqs([]);
+      }
+      setMyOutingBorrowReqs(allForOuting);
     } else {
       setPendingBorrowReqs([]);
+      setMyOutingBorrowReqs([]);
     }
     setLoading(false);
   }, [outingId]);
@@ -289,6 +314,7 @@ export default function OutingDetailPage() {
     }
     setReqForm((prev) => ({ ...prev, item_id: "", quantity: 1 }));
     setReqNotice("Gear request submitted to the Quartermaster!");
+    load();
   }
 
   async function handleBorrowRequestReview(
@@ -1109,6 +1135,9 @@ export default function OutingDetailPage() {
                     <div className="text-slate-500 mt-0.5">
                       Requested by: <strong>{r.requester?.full_name ?? "Member"}</strong> •{" "}
                       {r.checkout_date} to {r.expected_return_date}
+                      {r.created_at && (
+                        <> • Submitted: {new Date(r.created_at).toLocaleString()}</>
+                      )}
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
@@ -1175,12 +1204,12 @@ export default function OutingDetailPage() {
               Camping Packing Checklist ({selectedChecklist.length} selected)
             </h3>
             <p className="text-xs text-slate-500">
-              {canManageRsvp || canManageEquipment
+              {canCreateChecklist
                 ? "Leaders and the assigned SPL can pick what Scouts should bring for this event. Selected items are shown read-only to all Scouts."
                 : "Read-only packing checklist selected by your Troop Leaders / SPL for this event."}
             </p>
           </div>
-          {(canManageRsvp || canManageEquipment) && (
+          {canCreateChecklist && (
             <button
               type="button"
               onClick={handleSaveChecklist}
@@ -1192,7 +1221,7 @@ export default function OutingDetailPage() {
           )}
         </div>
 
-        {canManageRsvp || canManageEquipment ? (
+        {canCreateChecklist ? (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             {CAMPING_CHECKLIST_SECTIONS.map((sec) => {
               const allInSec = sec.items.every((it) => selectedChecklist.includes(it));
@@ -1410,6 +1439,55 @@ export default function OutingDetailPage() {
         </form>
         );
       })()}
+
+      {/* My Gear Requests Status for This Outing (Visible to Scout Leader / Requester) */}
+      {canRequestGear && !canManageEquipment && myOutingBorrowReqs.length > 0 && (
+        <section className="no-print rounded-xl border border-slate-200 bg-white p-4 shadow-xs space-y-2.5">
+          <h3 className="text-sm font-semibold text-slate-900">
+            Gear Requests Status for {outing.name}
+          </h3>
+          <div className="space-y-2">
+            {myOutingBorrowReqs.map((r) => (
+              <div
+                key={r.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+              >
+                <div>
+                  <span className="font-semibold text-slate-900">
+                    {r.item?.name ?? "Equipment"}
+                  </span>{" "}
+                  <span className="text-slate-600">
+                    — Qty: <strong>{r.quantity}</strong> • {r.checkout_date} to{" "}
+                    {r.expected_return_date}
+                  </span>
+                  {r.created_at && (
+                    <span className="ml-2 text-slate-400">
+                      (Submitted {new Date(r.created_at).toLocaleString()})
+                    </span>
+                  )}
+                </div>
+                <Badge
+                  variant={
+                    r.status === "approved" || r.status === "checked_out"
+                      ? "green"
+                      : r.status === "rejected"
+                        ? "red"
+                        : "amber"
+                  }
+                >
+                  {r.status === "approved"
+                    ? "Approved by Quartermaster"
+                    : r.status === "checked_out"
+                      ? "Checked Out"
+                      : r.status === "rejected"
+                        ? "Rejected"
+                        : "Pending Quartermaster"}
+                </Badge>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Assign Equipment Form */}
       {canManageEquipment && (
