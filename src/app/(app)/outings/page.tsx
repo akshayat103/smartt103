@@ -19,6 +19,7 @@ interface OutingRow {
   rsvp_enabled?: boolean;
   spl_user_ids?: string[];
   archived?: boolean;
+  pending_gear_requests_count?: number;
   outing_inventory?: Array<{ id: string }>;
 }
 
@@ -32,6 +33,7 @@ export default function OutingsPage() {
   const [activeTab, setActiveTab] = useState<"outings" | "borrowing">("outings");
   const [outings, setOutings] = useState<OutingRow[]>([]);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [canManageEquipment, setCanManageEquipment] = useState(false);
   const [splCandidates, setSplCandidates] = useState<SplCandidate[]>([]);
   const [loading, setLoading] = useState(true);
   const [showAdd, setShowAdd] = useState(false);
@@ -69,6 +71,7 @@ export default function OutingsPage() {
     const data = await res.json();
     setOutings(data.outings ?? []);
     setIsAdmin(Boolean(data.isAdmin));
+    setCanManageEquipment(Boolean(data.canManageEquipment));
     setSplCandidates(data.splCandidates ?? []);
     setLoading(false);
   }
@@ -255,8 +258,16 @@ export default function OutingsPage() {
               {activeOutings.map((o) => (
                 <div
                   key={o.id}
-                  className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-emerald-500"
+                  className="relative flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-emerald-500"
                 >
+                  {canManageEquipment && (o.pending_gear_requests_count ?? 0) > 0 && (
+                    <span
+                      title={`${o.pending_gear_requests_count} pending gear request(s)`}
+                      className="absolute -top-2 -right-2 flex h-6 min-w-[1.5rem] items-center justify-center rounded-full bg-rose-600 px-1.5 text-xs font-bold text-white shadow-sm"
+                    >
+                      {o.pending_gear_requests_count}
+                    </span>
+                  )}
                   <div>
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5">

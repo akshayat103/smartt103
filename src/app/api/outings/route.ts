@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireApiAuth } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { outingSchema } from "@/lib/validation";
-import { ADMIN_ROLES, hasAnyRole } from "@/lib/rbac";
+import { ADMIN_ROLES, LEADERSHIP_ROLES, hasAnyRole } from "@/lib/rbac";
 import { parseOutingMeta, serializeOutingMeta, DEFAULT_RSVP_FIELDS } from "@/lib/outing-rsvp";
 import { recordAuditLog } from "@/lib/audit";
 import type { RoleName } from "@/lib/types";
@@ -14,8 +14,9 @@ export async function GET() {
   if (auth.error) return auth.error;
 
   const isAdmin = hasAnyRole(auth.ctx.roles, OUTING_LEADER_ROLES) || hasAnyRole(auth.ctx.roles, ADMIN_ROLES);
+  const canManageEquipment = hasAnyRole(auth.ctx.roles, LEADERSHIP_ROLES);
   const admin = createAdminClient();
-  const [{ data, error }, splRes] = await Promise.all([
+  const [{ data, error }, splRes, pendingReqRes] = await Promise.all([
     admin
       .from("outings")
       .select(
@@ -29,25 +30,51 @@ export async function GET() {
           .eq("status", "active")
           .order("full_name", { ascending: true })
       : Promise.resolve({ data: [] }),
+    canManageEquipment
+      ? admin
+          .from("borrowing_requests")
+          .select("id, purpose, status")
+          .eq("status", "pending")
+      : Promise.resolve({ data: [] }),
   ]);
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
+  const pendingBorrowReqs = (pendingReqRes.data ?? []) as Array<{
+    id: string;
+    purpose: string | null;
+    status: string;
+  }>;
+
   const enriched = (data ?? []).map((o) => {
     const meta = parseOutingMeta(o.notes);
+    const invReqCount = Array.isArray(o.outing_inventory)
+      ? o.outing_inventory.filter(
+          (eq: { status?: string; checked_out_quantity?: number }) =>
+            eq.status === "requested" ||
+            (eq.status === "assigned" && (eq.checked_out_quantity ?? 0) === 0)
+        ).length
+      : 0;
+    const normName = o.name.trim().toLowerCase();
+    const borrowReqCount = pendingBorrowReqs.filter((r) => {
+      const p = (r.purpose ?? "").trim().toLowerCase();
+      return p === normName || p === `outing: ${normName}`;
+    }).length;
     return {
       ...o,
       rsvp_enabled: meta.rsvpForm.enabled,
       spl_user_ids: meta.splUserIds,
       archived: Boolean(meta.archived),
+      pending_gear_requests_count: invReqCount + borrowReqCount,
     };
   });
 
   return NextResponse.json({
     outings: enriched,
     isAdmin,
+    canManageEquipment,
     splCandidates: splRes.data ?? [],
   });
 }

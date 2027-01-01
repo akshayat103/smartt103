@@ -94,6 +94,41 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
     );
   }
 
+  function createPatrolWithScout(scoutId: string) {
+    const scout = scouts.find((s) => s.id === scoutId);
+    const wantsPl = scout?.leadership_interest.trim().toLowerCase() === "patrol leader";
+    const newPatrolId = `patrol-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setPatrols((prev) => {
+      const cleaned = prev.map((p) => {
+        const nextMembers = p.memberIds.filter((id) => id !== scoutId);
+        return {
+          ...p,
+          memberIds: nextMembers,
+          patrolLeaderId:
+            p.patrolLeaderId && nextMembers.includes(p.patrolLeaderId)
+              ? p.patrolLeaderId
+              : null,
+          assistantPatrolLeaderId: null,
+        };
+      });
+      const nextNum = cleaned.length + 1;
+      setPatrolCountInput(nextNum);
+      return [
+        ...cleaned,
+        {
+          id: newPatrolId,
+          name: `Patrol ${nextNum}`,
+          memberIds: [scoutId],
+          patrolLeaderId: wantsPl ? scoutId : null,
+          assistantPatrolLeaderId: null,
+        },
+      ];
+    });
+    setNotice(
+      `Created new patrol with ${scout?.name ?? "scout"}.`
+    );
+  }
+
   function updatePatrol(patrolId: string, patch: Partial<PatrolGroup>) {
     setPatrols((prev) =>
       prev.map((p) => (p.id === patrolId ? { ...p, ...patch } : p))
@@ -270,7 +305,19 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
   const scoutMap = new Map(scouts.map((s) => [s.id, s]));
 
   return (
-    <div className="space-y-6">
+    <div
+      className="space-y-6"
+      onDragOver={(e) => {
+        if (canEdit && dragScoutId) e.preventDefault();
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        if (canEdit && dragScoutId) {
+          createPatrolWithScout(dragScoutId);
+          setDragScoutId(null);
+        }
+      }}
+    >
       {canEdit && rsvpEnabled && (
         <div className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-900">
           <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" />
@@ -324,12 +371,12 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant={patrolsPublished ? "green" : "amber"}>
-                {patrolsPublished ? "Published to Scouts" : "Draft — Not Published"}
+                {patrolsPublished ? "Published" : "Not Published"}
               </Badge>
               <button
                 type="button"
                 disabled={saving}
-                onClick={() => handleSave(false)}
+                onClick={() => handleSave(patrolsPublished)}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
               >
                 <Save className="h-4 w-4" />
@@ -338,11 +385,21 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
               <button
                 type="button"
                 disabled={saving}
-                onClick={() => handleSave(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+                onClick={() => handleSave(!patrolsPublished)}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-medium text-white disabled:opacity-50 ${
+                  patrolsPublished
+                    ? "bg-amber-600 hover:bg-amber-700"
+                    : "bg-emerald-700 hover:bg-emerald-800"
+                }`}
               >
                 <Save className="h-4 w-4" />
-                {saving ? "Publishing..." : "Publish"}
+                {saving
+                  ? patrolsPublished
+                    ? "Un-publishing..."
+                    : "Publishing..."
+                  : patrolsPublished
+                    ? "Un-publish"
+                    : "Publish"}
               </button>
             </div>
           </div>
@@ -395,6 +452,7 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
         onDragOver={(e) => canEdit && e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
+          e.stopPropagation();
           if (canEdit && dragScoutId) {
             assignScoutToPatrol(dragScoutId, null);
             setDragScoutId(null);
@@ -411,7 +469,7 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
           </h3>
           {canEdit && (
             <span className="text-xs text-slate-500">
-              Drag &amp; drop Scouts into Patrol blocks below
+              Drag &amp; drop Scouts into Patrol blocks below, or drop outside any patrol box to create a new patrol
             </span>
           )}
         </div>
@@ -495,6 +553,7 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                 onDragOver={(e) => canEdit && e.preventDefault()}
                 onDrop={(e) => {
                   e.preventDefault();
+                  e.stopPropagation();
                   if (canEdit && dragScoutId) {
                     assignScoutToPatrol(dragScoutId, p.id);
                     setDragScoutId(null);

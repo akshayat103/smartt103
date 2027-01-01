@@ -118,6 +118,18 @@ export default function OutingDetailPage() {
   const [savingChecklist, setSavingChecklist] = useState(false);
   const [outing, setOuting] = useState<OutingDetail | null>(null);
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
+  const [pendingBorrowReqs, setPendingBorrowReqs] = useState<
+    Array<{
+      id: string;
+      quantity: number;
+      checkout_date: string;
+      expected_return_date: string;
+      purpose: string | null;
+      status: string;
+      requester?: { full_name: string; email: string } | null;
+      item?: { id: string; name: string; available_quantity: number } | null;
+    }>
+  >([]);
   const [loading, setLoading] = useState(true);
   const [assignForm, setAssignForm] = useState({ item_id: "", quantity: 1 });
   const [returnTarget, setReturnTarget] = useState<{
@@ -218,6 +230,27 @@ export default function OutingDetailPage() {
       const invRes = await fetch("/api/inventory").then((r) => r.json());
       setInventory(invRes.items ?? []);
     }
+    if (canEditEquip && oRes.outing?.name) {
+      const bRes = await fetch("/api/borrowing").then((r) => r.json());
+      const normName = String(oRes.outing.name).trim().toLowerCase();
+      const matching = ((bRes.requests ?? []) as Array<{
+        id: string;
+        quantity: number;
+        checkout_date: string;
+        expected_return_date: string;
+        purpose: string | null;
+        status: string;
+        requester?: { full_name: string; email: string } | null;
+        item?: { id: string; name: string; available_quantity: number } | null;
+      }>).filter((r) => {
+        if (r.status !== "pending") return false;
+        const p = (r.purpose ?? "").trim().toLowerCase();
+        return p === normName || p === `outing: ${normName}`;
+      });
+      setPendingBorrowReqs(matching);
+    } else {
+      setPendingBorrowReqs([]);
+    }
     setLoading(false);
   }, [outingId]);
 
@@ -229,6 +262,13 @@ export default function OutingDetailPage() {
     e.preventDefault();
     setError(null);
     setReqNotice(null);
+    const selectedItem = inventory.find((it) => it.id === reqForm.item_id);
+    if (selectedItem && Number(reqForm.quantity) > selectedItem.available_quantity) {
+      setError(
+        `You can only request up to ${selectedItem.available_quantity} available unit(s) of ${selectedItem.name}.`
+      );
+      return;
+    }
     const res = await fetch("/api/borrowing", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -248,6 +288,24 @@ export default function OutingDetailPage() {
     }
     setReqForm((prev) => ({ ...prev, item_id: "", quantity: 1 }));
     setReqNotice("Gear request submitted to the Quartermaster!");
+  }
+
+  async function handleBorrowRequestReview(
+    requestId: string,
+    action: "approve" | "reject"
+  ) {
+    setError(null);
+    const res = await fetch(`/api/borrowing/${requestId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+    });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      setError(d.error || "Failed to process gear request");
+      return;
+    }
+    load();
   }
 
   async function handleAssign(e: React.FormEvent) {
@@ -1011,6 +1069,103 @@ export default function OutingDetailPage() {
         <OutingRsvpPanel outingId={outingId} mode="manage" />
       ) : (
         <>
+      {/* Requested Gear Banner at Top of Equipment Checklist for Quartermaster / Leadership */}
+      {canManageEquipment &&
+        (pendingBorrowReqs.length > 0 ||
+          outing.equipment.some(
+            (eq) =>
+              eq.status === "requested" ||
+              (eq.status === "assigned" && eq.checked_out_quantity === 0)
+          )) && (
+          <section className="no-print rounded-xl border-2 border-rose-200 bg-rose-50/60 p-5 shadow-xs space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-semibold text-rose-900">
+                Requested Gear for This Outing (
+                {pendingBorrowReqs.length +
+                  outing.equipment.filter(
+                    (eq) =>
+                      eq.status === "requested" ||
+                      (eq.status === "assigned" && eq.checked_out_quantity === 0)
+                  ).length}
+                )
+              </h3>
+              <Badge variant="red">Action Needed</Badge>
+            </div>
+            <div className="space-y-2">
+              {pendingBorrowReqs.map((r) => (
+                <div
+                  key={r.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 bg-white p-3 text-xs"
+                >
+                  <div>
+                    <span className="font-semibold text-slate-900">
+                      {r.item?.name ?? "Equipment"}
+                    </span>{" "}
+                    <span className="text-slate-600">
+                      — Qty: <strong>{r.quantity}</strong> (Available:{" "}
+                      {r.item?.available_quantity ?? 0})
+                    </span>
+                    <div className="text-slate-500 mt-0.5">
+                      Requested by: <strong>{r.requester?.full_name ?? "Member"}</strong> •{" "}
+                      {r.checkout_date} to {r.expected_return_date}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleBorrowRequestReview(r.id, "approve")}
+                      className="rounded-lg bg-emerald-700 px-3 py-1.5 font-medium text-white hover:bg-emerald-800"
+                    >
+                      Approve &amp; Lend
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleBorrowRequestReview(r.id, "reject")}
+                      className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 font-medium text-rose-700 hover:bg-rose-100"
+                    >
+                      Reject
+                    </button>
+                  </div>
+                </div>
+              ))}
+              {outing.equipment
+                .filter(
+                  (eq) =>
+                    eq.status === "requested" ||
+                    (eq.status === "assigned" && eq.checked_out_quantity === 0)
+                )
+                .map((eq) => (
+                  <div
+                    key={eq.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 bg-white p-3 text-xs"
+                  >
+                    <div>
+                      <span className="font-semibold text-slate-900">
+                        {eq.item?.name ?? "Equipment"}
+                      </span>{" "}
+                      <span className="text-slate-600">
+                        — Assigned: <strong>{eq.assigned_quantity}</strong> (Available:{" "}
+                        {eq.item?.available_quantity ?? 0})
+                      </span>
+                      {eq.requester?.full_name && (
+                        <div className="text-slate-500 mt-0.5">
+                          Requested by: <strong>{eq.requester.full_name}</strong>
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleCheckout(eq.id)}
+                      className="rounded-lg bg-emerald-700 px-3 py-1.5 font-medium text-white hover:bg-emerald-800"
+                    >
+                      Checkout Gear
+                    </button>
+                  </div>
+                ))}
+            </div>
+          </section>
+        )}
+
       {/* Camping Packing Checklist */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1164,7 +1319,10 @@ export default function OutingDetailPage() {
       </section>
 
       {/* Request Gear for This Outing (Dropdown Menu) */}
-      {canRequestGear && !canManageEquipment && (
+      {canRequestGear && !canManageEquipment && (() => {
+        const selectedReqItem = inventory.find((it) => it.id === reqForm.item_id);
+        const maxAvailable = selectedReqItem ? Math.max(1, selectedReqItem.available_quantity) : undefined;
+        return (
         <form
           onSubmit={handleRequestOutingGear}
           className="no-print flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4"
@@ -1176,7 +1334,17 @@ export default function OutingDetailPage() {
             <select
               required
               value={reqForm.item_id}
-              onChange={(e) => setReqForm({ ...reqForm, item_id: e.target.value })}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                const nextItem = inventory.find((it) => it.id === nextId);
+                setReqForm((prev) => ({
+                  ...prev,
+                  item_id: nextId,
+                  quantity: nextItem
+                    ? Math.min(Math.max(1, prev.quantity), Math.max(1, nextItem.available_quantity))
+                    : 1,
+                }));
+              }}
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             >
               <option value="">Select equipment...</option>
@@ -1189,14 +1357,21 @@ export default function OutingDetailPage() {
                 ))}
             </select>
           </div>
-          <div className="w-24">
-            <label className="block text-xs font-medium text-slate-700">Quantity</label>
+          <div className="w-28">
+            <label className="block text-xs font-medium text-slate-700">
+              Qty{selectedReqItem ? ` (Max ${selectedReqItem.available_quantity})` : ""}
+            </label>
             <input
               type="number"
               min={1}
+              max={maxAvailable}
               required
               value={reqForm.quantity}
-              onChange={(e) => setReqForm({ ...reqForm, quantity: Number(e.target.value) })}
+              onChange={(e) => {
+                const val = Number(e.target.value);
+                const clamped = maxAvailable ? Math.min(val, maxAvailable) : val;
+                setReqForm({ ...reqForm, quantity: Math.max(1, clamped) });
+              }}
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
           </div>
@@ -1232,7 +1407,8 @@ export default function OutingDetailPage() {
             <p className="w-full text-xs font-medium text-emerald-700">{reqNotice}</p>
           )}
         </form>
-      )}
+        );
+      })()}
 
       {/* Assign Equipment Form */}
       {canManageEquipment && (
