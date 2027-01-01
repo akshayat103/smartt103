@@ -1,20 +1,45 @@
 import { NextResponse } from "next/server";
 import { requireApiAuth } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { LEADERSHIP_ROLES } from "@/lib/rbac";
+import { hasAnyRole, LEADERSHIP_ROLES } from "@/lib/rbac";
 import { createNotification, recordAuditLog } from "@/lib/audit";
 
 export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireApiAuth({ roles: LEADERSHIP_ROLES });
+  const auth = await requireApiAuth();
   if (auth.error) return auth.error;
 
   const { id } = await context.params;
   const body = await request.json();
   const action = body.action as "approve" | "reject" | "checkout" | "return";
   const admin = createAdminClient();
+
+  if (action === "return") {
+    const canReturnByRole = hasAnyRole(auth.ctx.roles, [
+      ...LEADERSHIP_ROLES,
+      "scout_leader",
+    ]);
+    if (!canReturnByRole) {
+      const { data: rec } = await admin
+        .from("borrowing_records")
+        .select("borrower_id")
+        .eq("id", id)
+        .single();
+      if (!rec || rec.borrower_id !== auth.ctx.user.id) {
+        return NextResponse.json(
+          { error: "Forbidden: insufficient role" },
+          { status: 403 }
+        );
+      }
+    }
+  } else if (!hasAnyRole(auth.ctx.roles, LEADERSHIP_ROLES)) {
+    return NextResponse.json(
+      { error: "Forbidden: insufficient role" },
+      { status: 403 }
+    );
+  }
 
   if (action === "approve" || action === "reject") {
     const newStatus = action === "approve" ? "approved" : "rejected";

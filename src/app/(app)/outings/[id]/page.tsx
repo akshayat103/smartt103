@@ -1588,7 +1588,7 @@ export default function OutingDetailPage() {
                         Check Out
                       </button>
                     )}
-                    {canManageEquipment && eq.status === "checked_out" && (
+                    {(canManageEquipment || canCreateChecklist) && eq.status === "checked_out" && (
                       <button
                         type="button"
                         onClick={() => openReturnModal(eq.id, eq.item.name, eq.checked_out_quantity)}
