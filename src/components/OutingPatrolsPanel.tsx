@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui";
 import {
   PATROL_MENU_OPTIONS,
   type ActionAudit,
+  type PatrolGearAssignment,
   type PatrolGearItem,
   type PatrolGroup,
   type PatrolIngredientAssignment,
@@ -64,6 +65,10 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
   const [dragIngredient, setDragIngredient] = useState<{
     patrolId: string;
     ingredient: string;
+  } | null>(null);
+  const [dragGear, setDragGear] = useState<{
+    patrolId: string;
+    gear: PatrolGearItem;
   } | null>(null);
   const [priceDrafts, setPriceDrafts] = useState<
     Record<string, { amount: string; paymentDetails: string }>
@@ -255,6 +260,7 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
     patrolId: string,
     patch: {
       ingredientAssignments?: PatrolIngredientAssignment[];
+      gearAssignments?: PatrolGearAssignment[];
       scoutPurchases?: Record<string, PatrolScoutPurchaseInfo>;
       paymentSettlements?: PatrolPaymentSettlement[];
     }
@@ -1279,6 +1285,10 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                   const canAssignIngredients = canEdit || isThisPatrolLeader;
                   const assignmentsExpanded = Boolean(assignmentsExpandedByPatrol[p.id]);
                   const ingredientAssignments = p.ingredientAssignments ?? [];
+                  const gearAssignments = p.gearAssignments ?? [];
+                  const patrolGearList = p.gearItems ?? [];
+                  const assignedGearIds = new Set(gearAssignments.map((ga) => ga.gearItemId));
+                  const unassignedGear = patrolGearList.filter((gi) => !assignedGearIds.has(gi.id));
                   const scoutPurchases = p.scoutPurchases ?? {};
                   const paymentSettlements = p.paymentSettlements ?? [];
 
@@ -1326,6 +1336,22 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                     });
                   };
 
+                  const assignGearToScout = (gear: PatrolGearItem, scoutId: string) => {
+                    const nextRow: PatrolGearAssignment = {
+                      id: `ga-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                      gearItemId: gear.id,
+                      gearName: gear.itemName,
+                      quantity: gear.quantity,
+                      scoutId,
+                      packed: false,
+                      packedBy: null,
+                    };
+                    const filtered = gearAssignments.filter((ga) => ga.gearItemId !== gear.id);
+                    savePatrolAssignments(p.id, {
+                      gearAssignments: [...filtered, nextRow],
+                    });
+                  };
+
                   return (
                     <div className="border-t border-slate-100 pt-3">
                       <button
@@ -1344,7 +1370,7 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                           ) : (
                             <ChevronRight className="h-4 w-4 text-slate-400" />
                           )}
-                          <span>Assignments ({ingredientAssignments.length})</span>
+                          <span>Assignments ({ingredientAssignments.length + gearAssignments.length})</span>
                         </span>
                         <span className="text-[11px] font-medium text-slate-500">
                           {assignmentsExpanded ? "Hide" : "Show"}
@@ -1399,6 +1425,52 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                             )}
                           </div>
 
+                          {/* Patrol Gear Pool */}
+                          <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-semibold text-slate-800">
+                                Patrol Gear ({unassignedGear.length} unassigned of {patrolGearList.length})
+                              </span>
+                              {canAssignIngredients && unassignedGear.length > 0 && (
+                                <span className="text-[11px] text-slate-500">
+                                  Drag &amp; drop gear onto a Scout below
+                                </span>
+                              )}
+                            </div>
+                            {patrolGearList.length === 0 ? (
+                              <p className="text-[11px] italic text-slate-500">
+                                Add gear items in the Gear section above to assign them to Scouts.
+                              </p>
+                            ) : unassignedGear.length === 0 ? (
+                              <p className="text-[11px] text-emerald-700 font-medium">
+                                All patrol gear has been assigned!
+                              </p>
+                            ) : (
+                              <div className="flex flex-wrap gap-1.5">
+                                {unassignedGear.map((gi) => (
+                                  <span
+                                    key={gi.id}
+                                    draggable={canAssignIngredients}
+                                    onDragStart={() => {
+                                      setDragGear({ patrolId: p.id, gear: gi });
+                                    }}
+                                    onDragEnd={() => setDragGear(null)}
+                                    className={`inline-flex items-center gap-1 rounded-full border border-sky-300 bg-sky-50 px-2.5 py-1 text-[11px] font-medium text-sky-900 ${
+                                      canAssignIngredients
+                                        ? "cursor-grab active:cursor-grabbing hover:border-emerald-500"
+                                        : ""
+                                    }`}
+                                  >
+                                    {canAssignIngredients && (
+                                      <GripVertical className="h-3 w-3 text-sky-600" />
+                                    )}
+                                    {gi.itemName} (Qty: {gi.quantity})
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+
                           {/* Equal Cost Split Banner */}
                           {members.length > 0 && (
                             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 text-xs text-slate-800">
@@ -1424,6 +1496,9 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                                 const myItems = ingredientAssignments.filter(
                                   (ia) => ia.scoutId === m.id
                                 );
+                                const myGear = gearAssignments.filter(
+                                  (ga) => ga.scoutId === m.id
+                                );
                                 const isMe = Boolean(
                                   currentUserEmail &&
                                     m.email &&
@@ -1446,7 +1521,8 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                                     onDragOver={(e) => {
                                       if (
                                         canAssignIngredients &&
-                                        dragIngredient?.patrolId === p.id
+                                        (dragIngredient?.patrolId === p.id ||
+                                          dragGear?.patrolId === p.id)
                                       ) {
                                         e.preventDefault();
                                       }
@@ -1460,6 +1536,12 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                                       ) {
                                         assignIngredientToScout(dragIngredient.ingredient, m.id);
                                         setDragIngredient(null);
+                                      } else if (
+                                        canAssignIngredients &&
+                                        dragGear?.patrolId === p.id
+                                      ) {
+                                        assignGearToScout(dragGear.gear, m.id);
+                                        setDragGear(null);
                                       }
                                     }}
                                     className="rounded-lg border border-slate-200 bg-white p-3 space-y-2.5"
@@ -1473,23 +1555,48 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                                           </span>
                                         )}
                                       </div>
-                                      {canAssignIngredients && unassignedIngredients.length > 0 && (
-                                        <select
-                                          value=""
-                                          onChange={(e) => {
-                                            if (e.target.value) {
-                                              assignIngredientToScout(e.target.value, m.id);
-                                            }
-                                          }}
-                                          className="rounded border border-slate-300 bg-slate-50 px-2 py-1 text-[11px]"
-                                        >
-                                          <option value="">+ Assign ingredient...</option>
-                                          {unassignedIngredients.map((ing) => (
-                                            <option key={ing} value={ing}>
-                                              {ing}
-                                            </option>
-                                          ))}
-                                        </select>
+                                      {canAssignIngredients && (unassignedIngredients.length > 0 || unassignedGear.length > 0) && (
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                          {unassignedIngredients.length > 0 && (
+                                            <select
+                                              value=""
+                                              onChange={(e) => {
+                                                if (e.target.value) {
+                                                  assignIngredientToScout(e.target.value, m.id);
+                                                }
+                                              }}
+                                              className="rounded border border-slate-300 bg-slate-50 px-2 py-1 text-[11px]"
+                                            >
+                                              <option value="">+ Assign ingredient...</option>
+                                              {unassignedIngredients.map((ing) => (
+                                                <option key={ing} value={ing}>
+                                                  {ing}
+                                                </option>
+                                              ))}
+                                            </select>
+                                          )}
+                                          {unassignedGear.length > 0 && (
+                                            <select
+                                              value=""
+                                              onChange={(e) => {
+                                                const picked = unassignedGear.find(
+                                                  (gi) => gi.id === e.target.value
+                                                );
+                                                if (picked) {
+                                                  assignGearToScout(picked, m.id);
+                                                }
+                                              }}
+                                              className="rounded border border-sky-300 bg-sky-50 px-2 py-1 text-[11px] text-sky-900"
+                                            >
+                                              <option value="">+ Assign gear...</option>
+                                              {unassignedGear.map((gi) => (
+                                                <option key={gi.id} value={gi.id}>
+                                                  {gi.itemName} (Qty: {gi.quantity})
+                                                </option>
+                                              ))}
+                                            </select>
+                                          )}
+                                        </div>
                                       )}
                                     </div>
 
@@ -1549,6 +1656,65 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                                                 }
                                                 className="ml-1 text-slate-400 hover:text-rose-600"
                                                 title="Unassign ingredient"
+                                              >
+                                                ×
+                                              </button>
+                                            )}
+                                          </div>
+                                        ))}
+                                      </div>
+                                    )}
+
+                                    {/* Assigned Patrol Gear with Packed Checkbox */}
+                                    {myGear.length > 0 && (
+                                      <div className="flex flex-wrap gap-2">
+                                        {myGear.map((ga) => (
+                                          <div
+                                            key={ga.id}
+                                            title={formatAuditTooltip(ga.packedBy)}
+                                            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] ${
+                                              ga.packed
+                                                ? "border-emerald-300 bg-emerald-50 text-emerald-900"
+                                                : "border-sky-200 bg-sky-50 text-sky-900"
+                                            }`}
+                                          >
+                                            <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                                              <input
+                                                type="checkbox"
+                                                checked={Boolean(ga.packed)}
+                                                disabled={!canActForScout || savingAssignmentsPatrolId === p.id}
+                                                onChange={(e) => {
+                                                  const checked = e.target.checked;
+                                                  const next = gearAssignments.map((row) =>
+                                                    row.id === ga.id
+                                                      ? {
+                                                          ...row,
+                                                          packed: checked,
+                                                          packedBy: checked ? makeAudit() : null,
+                                                        }
+                                                      : row
+                                                  );
+                                                  savePatrolAssignments(p.id, {
+                                                    gearAssignments: next,
+                                                  });
+                                                }}
+                                              />
+                                              <span className={ga.packed ? "line-through" : ""}>
+                                                {ga.gearName} (Qty: {ga.quantity})
+                                              </span>
+                                            </label>
+                                            {canAssignIngredients && (
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  savePatrolAssignments(p.id, {
+                                                    gearAssignments: gearAssignments.filter(
+                                                      (row) => row.id !== ga.id
+                                                    ),
+                                                  })
+                                                }
+                                                className="ml-1 text-slate-400 hover:text-rose-600"
+                                                title="Unassign gear"
                                               >
                                                 ×
                                               </button>

@@ -355,6 +355,9 @@ export async function PATCH(
       const ingredientAssignments = Array.isArray(body.ingredientAssignments)
         ? body.ingredientAssignments
         : targetPatrol.ingredientAssignments ?? [];
+      const gearAssignments = Array.isArray(body.gearAssignments)
+        ? body.gearAssignments
+        : targetPatrol.gearAssignments ?? [];
       const scoutPurchases =
         body.scoutPurchases && typeof body.scoutPurchases === "object"
           ? body.scoutPurchases
@@ -364,7 +367,13 @@ export async function PATCH(
         : targetPatrol.paymentSettlements ?? [];
       meta.patrols = (meta.patrols ?? []).map((p) =>
         p.id === patrolId
-          ? { ...p, ingredientAssignments, scoutPurchases, paymentSettlements }
+          ? {
+              ...p,
+              ingredientAssignments,
+              gearAssignments,
+              scoutPurchases,
+              paymentSettlements,
+            }
           : p
       );
     }

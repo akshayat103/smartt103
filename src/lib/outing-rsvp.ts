@@ -202,6 +202,16 @@ export interface PatrolGearItem {
   quantity: number;
 }
 
+export interface PatrolGearAssignment {
+  id: string;
+  gearItemId: string;
+  gearName: string;
+  quantity: number;
+  scoutId: string;
+  packed?: boolean;
+  packedBy?: ActionAudit | null;
+}
+
 export interface PatrolGroup {
   id: string;
   name: string;
@@ -210,6 +220,7 @@ export interface PatrolGroup {
   memberIds: string[];
   menuItems?: PatrolMenuItem[];
   gearItems?: PatrolGearItem[];
+  gearAssignments?: PatrolGearAssignment[];
   foodAssignments?: PatrolFoodAssignment[];
   ingredientAssignments?: PatrolIngredientAssignment[];
   scoutPurchases?: Record<string, PatrolScoutPurchaseInfo>;
