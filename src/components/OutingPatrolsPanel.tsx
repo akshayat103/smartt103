@@ -928,11 +928,6 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                           {p.patrolLeaderId === m.id && (
                             <Badge variant="green">PL</Badge>
                           )}
-                          {m.dietary_restrictions && (
-                            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-900">
-                              Dietary: {m.dietary_restrictions}
-                            </span>
-                          )}
                           {p.assistantPatrolLeaderId === m.id && (
                             <Badge variant="blue">APL</Badge>
                           )}
