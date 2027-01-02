@@ -1124,16 +1124,56 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                           </div>
 
                           {/* Equal Cost Split Banner */}
-                          {members.length > 0 && (
-                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
-                              <span>
-                                <strong>Total Food Cost:</strong> ${totalSpent.toFixed(2)}
-                              </span>
-                              <span>
-                                <strong>Equal Share ({members.length} scouts):</strong> ${perScoutShare.toFixed(2)} / scout
-                              </span>
-                            </div>
-                          )}
+                          {members.length > 0 && (() => {
+                            let totalPairs = 0;
+                            let completedPairs = 0;
+                            if (payees.length > 0 && members.length > 1) {
+                              for (const payee of payees) {
+                                for (const payer of members) {
+                                  if (payer.id === payee.id) continue;
+                                  totalPairs += 1;
+                                  const match = paymentSettlements.find(
+                                    (ps) =>
+                                      ps.payerScoutId === payer.id &&
+                                      ps.payeeScoutId === payee.id
+                                  );
+                                  if (match?.paid && match?.confirmed) {
+                                    completedPairs += 1;
+                                  }
+                                }
+                              }
+                            }
+                            const hasPendingSettlement = totalPairs > 0 && completedPairs < totalPairs;
+                            return (
+                              <div
+                                className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
+                                  hasPendingSettlement
+                                    ? "border-rose-300 bg-rose-50 text-rose-900"
+                                    : "border-emerald-200 bg-emerald-50 text-emerald-900"
+                                }`}
+                              >
+                                <div className="flex flex-wrap items-center gap-4">
+                                  <span>
+                                    <strong>Total Food Cost:</strong> ${totalSpent.toFixed(2)}
+                                  </span>
+                                  <span>
+                                    <strong>Equal Share ({members.length} scouts):</strong> ${perScoutShare.toFixed(2)} / scout
+                                  </span>
+                                </div>
+                                {totalPairs > 0 && (
+                                  <span
+                                    className={`font-semibold ${
+                                      hasPendingSettlement ? "text-rose-700" : "text-emerald-800"
+                                    }`}
+                                  >
+                                    {hasPendingSettlement
+                                      ? `Settlement Not Complete (${totalPairs - completedPairs} of ${totalPairs} pending)`
+                                      : "Settlement Complete"}
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })()}
 
                           {/* Scout Cards (Drop Targets + Purchased Checkboxes + Price/Payment Details) */}
                           {members.length === 0 ? (
