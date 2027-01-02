@@ -34,7 +34,7 @@ export async function GET() {
       ? admin
           .from("borrowing_requests")
           .select("id, purpose, status")
-          .eq("status", "pending")
+          .in("status", ["pending", "approved"])
       : Promise.resolve({ data: [] }),
   ]);
 

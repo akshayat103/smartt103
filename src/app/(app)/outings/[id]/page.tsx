@@ -131,6 +131,8 @@ export default function OutingDetailPage() {
       purpose: string | null;
       status: string;
       created_at?: string;
+      record_id?: string | null;
+      record_status?: string | null;
       requester?: { full_name: string; email: string } | null;
       item?: { id: string; name: string; available_quantity: number } | null;
     }>
@@ -270,8 +272,29 @@ export default function OutingDetailPage() {
         const p = (r.purpose ?? "").trim().toLowerCase();
         return p === normName || p === `outing: ${normName}`;
       });
-      if (canEditEquip) {
-        setPendingBorrowReqs(allForOuting.filter((r) => r.status === "pending"));
+      if (userRoles.includes("quartermaster")) {
+        const recList = (bRes.records ?? []) as Array<{
+          id: string;
+          request_id?: string | null;
+          status: string;
+        }>;
+        const recByReqId = new Map(
+          recList
+            .filter((rec) => Boolean(rec.request_id))
+            .map((rec) => [String(rec.request_id), rec])
+        );
+        const qmReqs = allForOuting
+          .filter((r) => r.status !== "rejected")
+          .map((r) => {
+            const rec = recByReqId.get(r.id);
+            return {
+              ...r,
+              record_id: rec?.id ?? null,
+              record_status: rec?.status ?? null,
+            };
+          })
+          .filter((r) => r.record_status !== "returned");
+        setPendingBorrowReqs(qmReqs);
       } else {
         setPendingBorrowReqs([]);
       }
@@ -325,11 +348,11 @@ export default function OutingDetailPage() {
   }
 
   async function handleBorrowRequestReview(
-    requestId: string,
-    action: "approve" | "reject"
+    targetId: string,
+    action: "approve" | "reject" | "checkout" | "return"
   ) {
     setError(null);
-    const res = await fetch(`/api/borrowing/${requestId}`, {
+    const res = await fetch(`/api/borrowing/${targetId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action }),
@@ -1148,20 +1171,42 @@ export default function OutingDetailPage() {
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleBorrowRequestReview(r.id, "approve")}
-                      className="rounded-lg bg-emerald-700 px-3 py-1.5 font-medium text-white hover:bg-emerald-800"
-                    >
-                      Approve &amp; Lend
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleBorrowRequestReview(r.id, "reject")}
-                      className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 font-medium text-rose-700 hover:bg-rose-100"
-                    >
-                      Reject
-                    </button>
+                    {r.status === "pending" && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleBorrowRequestReview(r.id, "approve")}
+                          className="rounded-lg bg-emerald-700 px-3 py-1.5 font-medium text-white hover:bg-emerald-800"
+                        >
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleBorrowRequestReview(r.id, "reject")}
+                          className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 font-medium text-rose-700 hover:bg-rose-100"
+                        >
+                          Reject
+                        </button>
+                      </>
+                    )}
+                    {r.status === "approved" && (
+                      <button
+                        type="button"
+                        onClick={() => handleBorrowRequestReview(r.id, "checkout")}
+                        className="rounded-lg bg-amber-600 px-3 py-1.5 font-medium text-white hover:bg-amber-700"
+                      >
+                        Check Out
+                      </button>
+                    )}
+                    {r.status === "checked_out" && r.record_id && (
+                      <button
+                        type="button"
+                        onClick={() => handleBorrowRequestReview(r.record_id!, "return")}
+                        className="rounded-lg bg-sky-700 px-3 py-1.5 font-medium text-white hover:bg-sky-800"
+                      >
+                        Mark Returned
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}
