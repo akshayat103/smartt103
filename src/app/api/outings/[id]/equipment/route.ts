@@ -6,6 +6,8 @@ import { recordAuditLog } from "@/lib/audit";
 import { isUserOutingSpl, parseOutingMeta } from "@/lib/outing-rsvp";
 import { syncTransactionOutingAndPhoto } from "@/lib/outing-db-sync";
 
+export const dynamic = "force-dynamic";
+
 export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> }
@@ -106,12 +108,15 @@ export async function POST(
     return NextResponse.json({ outingInventoryId: data }, { status: 201 });
   }
 
-  if (
-    (action === "checkout" || action === "return") &&
-    !hasAnyRole(auth.ctx.roles, ["quartermaster"])
-  ) {
+  const isQuartermaster =
+    hasAnyRole(auth.ctx.roles, ["quartermaster"]) ||
+    auth.ctx.user.view_as_role === "quartermaster";
+
+  if ((action === "checkout" || action === "return") && !isQuartermaster) {
     return NextResponse.json(
-      { error: "Forbidden: only the Quartermaster can checkout or officially return gear" },
+      {
+        error: `Forbidden: only the Quartermaster can checkout or officially return gear (current roles: ${auth.ctx.roles.join(", ") || "none"})`,
+      },
       { status: 403 }
     );
   }

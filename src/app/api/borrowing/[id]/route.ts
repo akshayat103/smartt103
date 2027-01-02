@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { requireApiAuth } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { hasAnyRole, LEADERSHIP_ROLES } from "@/lib/rbac";
+import { hasAnyRole } from "@/lib/rbac";
 import { createNotification, recordAuditLog } from "@/lib/audit";
+
+export const dynamic = "force-dynamic";
 
 export async function PATCH(
   request: Request,
@@ -16,9 +18,15 @@ export async function PATCH(
   const action = body.action as "approve" | "reject" | "checkout" | "return";
   const admin = createAdminClient();
 
-  if (!hasAnyRole(auth.ctx.roles, ["quartermaster"])) {
+  const isQuartermaster =
+    hasAnyRole(auth.ctx.roles, ["quartermaster"]) ||
+    auth.ctx.user.view_as_role === "quartermaster";
+
+  if (!isQuartermaster) {
     return NextResponse.json(
-      { error: "Forbidden: only the Quartermaster can approve, checkout, or return gear" },
+      {
+        error: `Forbidden: only the Quartermaster can approve, checkout, or return gear (current roles: ${auth.ctx.roles.join(", ") || "none"})`,
+      },
       { status: 403 }
     );
   }
