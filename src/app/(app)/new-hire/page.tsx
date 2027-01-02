@@ -1,10 +1,20 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, ExternalLink, UserCheck, Users } from "lucide-react";
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  ExternalLink,
+  FileUp,
+  Mail,
+  UserCheck,
+  Users,
+} from "lucide-react";
 import { Badge } from "@/components/ui";
 import {
   ALL_NEW_HIRE_STEP_IDS,
+  MEMBERSHIP_TEAM_CONTACTS,
   NEW_HIRE_SECTIONS,
 } from "@/lib/new-hire-checklist";
 
@@ -24,6 +34,12 @@ export default function NewHirePage() {
   const [canReviewNewHires, setCanReviewNewHires] = useState(false);
   const [newHires, setNewHires] = useState<NewHireProgressRow[]>([]);
   const [selectedHireId, setSelectedHireId] = useState<string | null>(null);
+  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
+    section_0_drive: true,
+    section_1_adult: true,
+    section_2_scout: true,
+    section_3_purchases: true,
+  });
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -46,6 +62,10 @@ export default function NewHirePage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  function toggleSection(secId: string) {
+    setExpandedSections((prev) => ({ ...prev, [secId]: !prev[secId] }));
+  }
 
   async function toggleStep(stepId: string) {
     const next = completedIds.includes(stepId)
@@ -75,6 +95,42 @@ export default function NewHirePage() {
 
   const totalSteps = ALL_NEW_HIRE_STEP_IDS.length;
 
+  const membershipTeamBanner = (
+    <section
+      id="membership-team"
+      className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 shadow-xs"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+        <h3 className="text-sm font-bold text-emerald-950 flex items-center gap-2">
+          <Mail className="h-4 w-4 text-emerald-700" />
+          Troop 103 Membership Team
+        </h3>
+        <span className="text-xs text-emerald-800">
+          Share your Google Drive folder &amp; forward registration invoices here
+        </span>
+      </div>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {MEMBERSHIP_TEAM_CONTACTS.map((c) => (
+          <div
+            key={c.email}
+            className="flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs"
+          >
+            <div>
+              <p className="font-semibold text-slate-900">{c.name}</p>
+              {c.note && <p className="text-[11px] text-slate-500">{c.note}</p>}
+            </div>
+            <a
+              href={`mailto:${c.email}`}
+              className="font-medium text-emerald-700 hover:underline"
+            >
+              {c.email}
+            </a>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+
   // Admin / Scoutmaster view: list of New Hires in progress + click name to view progress
   if (canReviewNewHires) {
     const selectedHire = newHires.find((h) => h.id === selectedHireId) ?? null;
@@ -85,9 +141,11 @@ export default function NewHirePage() {
         <div>
           <h2 className="text-2xl font-bold text-slate-900">New Hire Onboarding</h2>
           <p className="text-sm text-slate-500">
-            Track new Freshman members&apos; progress through Adult and Scout registration steps.
+            Track new Freshman members&apos; progress through Google Drive setup, Adult &amp; Scout registration, and Purchases.
           </p>
         </div>
+
+        {membershipTeamBanner}
 
         {newHires.length === 0 ? (
           <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
@@ -139,7 +197,7 @@ export default function NewHirePage() {
             </section>
 
             {/* Right: Individual Progress Detail */}
-            <section className="lg:col-span-2 rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-5">
+            <section className="lg:col-span-2 rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
               {selectedHire ? (
                 <>
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
@@ -159,45 +217,81 @@ export default function NewHirePage() {
                         selectedHire.completedIds.length === totalSteps ? "green" : "blue"
                       }
                     >
-                      {selectedHire.completedIds.length} of {totalSteps} steps completed
+                      {selectedHire.completedIds.length} / {totalSteps} steps completed
                     </Badge>
                   </div>
 
-                  {NEW_HIRE_SECTIONS.map((sec) => (
-                    <div key={sec.id} className="space-y-2.5">
-                      <div>
-                        <h4 className="font-semibold text-sm text-slate-900">{sec.title}</h4>
-                        {sec.subtitle && (
-                          <p className="text-xs text-slate-500">{sec.subtitle}</p>
+                  {NEW_HIRE_SECTIONS.map((sec) => {
+                    const secDone = sec.steps.filter((st) => selectedSet.has(st.id)).length;
+                    const secTotal = sec.steps.length;
+                    const isOpen = expandedSections[sec.id] ?? true;
+
+                    return (
+                      <div
+                        key={sec.id}
+                        className="rounded-lg border border-slate-200 bg-slate-50/40"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleSection(sec.id)}
+                          className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left"
+                        >
+                          <div className="flex items-center gap-2">
+                            {isOpen ? (
+                              <ChevronDown className="h-4 w-4 text-slate-500" />
+                            ) : (
+                              <ChevronRight className="h-4 w-4 text-slate-500" />
+                            )}
+                            <div>
+                              <h4 className="font-semibold text-sm text-slate-900">{sec.title}</h4>
+                              {sec.subtitle && (
+                                <p className="text-xs text-slate-500">{sec.subtitle}</p>
+                              )}
+                            </div>
+                          </div>
+                          <Badge variant={secDone === secTotal ? "green" : "amber"}>
+                            {secDone}/{secTotal}
+                          </Badge>
+                        </button>
+
+                        {isOpen && (
+                          <div className="space-y-1.5 border-t border-slate-200 bg-white p-3">
+                            {sec.steps.map((st) => {
+                              const done = selectedSet.has(st.id);
+                              return (
+                                <div
+                                  key={st.id}
+                                  className={`flex items-start gap-2.5 rounded-lg border px-3 py-2 text-xs ${
+                                    done
+                                      ? "border-emerald-200 bg-emerald-50/70 text-emerald-950"
+                                      : "border-slate-200 bg-slate-50/50 text-slate-700"
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={done}
+                                    readOnly
+                                    className="mt-0.5 pointer-events-none"
+                                  />
+                                  <div className="space-y-0.5">
+                                    <span className={done ? "line-through text-slate-500" : ""}>
+                                      {st.label}
+                                    </span>
+                                    {st.recommendedFileName && (
+                                      <p className="text-[11px] text-slate-500">
+                                        File: <code>{st.recommendedFileName}</code>
+                                        {st.driveSubfolder ? ` (${st.driveSubfolder})` : ""}
+                                      </p>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
                         )}
                       </div>
-                      <div className="space-y-1.5">
-                        {sec.steps.map((st) => {
-                          const done = selectedSet.has(st.id);
-                          return (
-                            <div
-                              key={st.id}
-                              className={`flex items-start gap-2.5 rounded-lg border px-3 py-2 text-xs ${
-                                done
-                                  ? "border-emerald-200 bg-emerald-50/70 text-emerald-950"
-                                  : "border-slate-200 bg-slate-50/50 text-slate-700"
-                              }`}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={done}
-                                readOnly
-                                className="mt-0.5 pointer-events-none"
-                              />
-                              <span className={done ? "line-through text-slate-500" : ""}>
-                                {st.label}
-                              </span>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </>
               ) : (
                 <p className="text-sm text-slate-500">
@@ -223,7 +317,7 @@ export default function NewHirePage() {
               Welcome to Troop 103 — New Hire Checklist
             </h2>
             <p className="text-sm text-slate-600">
-              Complete each step below for Adult &amp; Scout registration and check it off as you finish. Your progress is saved automatically.
+              Complete each step below and check it off as you finish. Your progress is saved automatically.
             </p>
           </div>
           <Badge variant={pct === 100 ? "green" : "blue"}>
@@ -245,82 +339,137 @@ export default function NewHirePage() {
         {error && <p className="text-xs font-medium text-rose-600">{error}</p>}
       </div>
 
-      {NEW_HIRE_SECTIONS.map((sec) => (
-        <section
-          key={sec.id}
-          className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-4"
-        >
-          <div className="border-b border-slate-100 pb-3">
-            <h3 className="text-lg font-bold text-slate-900">{sec.title}</h3>
-            {sec.subtitle && (
-              <p className="text-xs font-medium text-slate-500 mt-0.5">{sec.subtitle}</p>
-            )}
-          </div>
+      {membershipTeamBanner}
 
-          <div className="space-y-3">
-            {sec.steps.map((st) => {
-              const checked = completedIds.includes(st.id);
-              return (
-                <div
-                  key={st.id}
-                  className={`rounded-lg border p-3.5 transition ${
-                    checked
-                      ? "border-emerald-300 bg-emerald-50/50"
-                      : "border-slate-200 bg-white"
-                  }`}
-                >
-                  <label className="flex items-start gap-3 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => toggleStep(st.id)}
-                      className="mt-1 h-4 w-4 rounded border-slate-300 text-emerald-700 focus:ring-emerald-600"
-                    />
-                    <div className="space-y-1 text-sm">
-                      <div
-                        className={`font-medium ${
-                          checked ? "line-through text-slate-500" : "text-slate-900"
-                        }`}
-                      >
-                        {st.label}
-                      </div>
-                      {st.details && (
-                        <p className="text-xs text-slate-600 leading-relaxed">{st.details}</p>
-                      )}
-                      {st.note && (
-                        <p className="rounded bg-amber-50 px-2 py-1 text-xs font-medium text-amber-900 border border-amber-200">
-                          {st.note}
-                        </p>
-                      )}
-                      {st.links && st.links.length > 0 && (
-                        <div className="flex flex-wrap gap-3 pt-0.5">
-                          {st.links.map((lk) => (
-                            <a
-                              key={lk.url}
-                              href={lk.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:underline"
-                            >
-                              {lk.label} <ExternalLink className="h-3 w-3" />
-                            </a>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </label>
+      {NEW_HIRE_SECTIONS.map((sec) => {
+        const secDone = sec.steps.filter((st) => completedIds.includes(st.id)).length;
+        const secTotal = sec.steps.length;
+        const isOpen = expandedSections[sec.id] ?? true;
+
+        return (
+          <section
+            key={sec.id}
+            className="rounded-xl border border-slate-200 bg-white shadow-xs overflow-hidden"
+          >
+            <button
+              type="button"
+              onClick={() => toggleSection(sec.id)}
+              className="flex w-full items-center justify-between gap-3 p-5 text-left hover:bg-slate-50/70 transition"
+            >
+              <div className="flex items-center gap-2.5">
+                {isOpen ? (
+                  <ChevronDown className="h-5 w-5 text-slate-500 shrink-0" />
+                ) : (
+                  <ChevronRight className="h-5 w-5 text-slate-500 shrink-0" />
+                )}
+                <div>
+                  <h3 className="text-lg font-bold text-slate-900">{sec.title}</h3>
+                  {sec.subtitle && (
+                    <p className="text-xs font-medium text-slate-500 mt-0.5">{sec.subtitle}</p>
+                  )}
                 </div>
-              );
-            })}
-          </div>
+              </div>
+              <Badge variant={secDone === secTotal ? "green" : "amber"}>
+                {secDone}/{secTotal}
+              </Badge>
+            </button>
 
-          {sec.footerNote && (
-            <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3.5 text-xs font-medium text-emerald-900">
-              {sec.footerNote}
-            </div>
-          )}
-        </section>
-      ))}
+            {isOpen && (
+              <div className="border-t border-slate-100 p-5 space-y-3">
+                {sec.steps.map((st) => {
+                  const checked = completedIds.includes(st.id);
+                  return (
+                    <div
+                      key={st.id}
+                      className={`rounded-lg border p-3.5 transition ${
+                        checked
+                          ? "border-emerald-300 bg-emerald-50/50"
+                          : "border-slate-200 bg-white"
+                      }`}
+                    >
+                      <label className="flex items-start gap-3 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleStep(st.id)}
+                          className="mt-1 h-4 w-4 rounded border-slate-300 text-emerald-700 focus:ring-emerald-600"
+                        />
+                        <div className="space-y-1.5 text-sm">
+                          <div
+                            className={`font-medium ${
+                              checked ? "line-through text-slate-500" : "text-slate-900"
+                            }`}
+                          >
+                            {st.label}
+                            {st.mentionsMembershipTeam && (
+                              <>
+                                {" "}
+                                (
+                                <a
+                                  href="#membership-team"
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="text-emerald-700 underline hover:text-emerald-800"
+                                >
+                                  View Membership Team
+                                </a>
+                                )
+                              </>
+                            )}
+                          </div>
+                          {st.details && (
+                            <p className="text-xs text-slate-600 leading-relaxed">{st.details}</p>
+                          )}
+                          {st.recommendedFileName && (
+                            <p className="inline-flex flex-wrap items-center gap-1.5 rounded bg-sky-50 px-2.5 py-1 text-xs text-sky-900 border border-sky-200">
+                              <FileUp className="h-3.5 w-3.5 text-sky-700 shrink-0" />
+                              <span>
+                                Recommended file name:{" "}
+                                <code className="font-semibold">{st.recommendedFileName}</code>
+                                {st.driveSubfolder && (
+                                  <>
+                                    {" "}
+                                    → upload to <strong>{st.driveSubfolder}</strong>
+                                  </>
+                                )}
+                              </span>
+                            </p>
+                          )}
+                          {st.note && (
+                            <p className="rounded bg-amber-50 px-2 py-1 text-xs font-medium text-amber-900 border border-amber-200">
+                              {st.note}
+                            </p>
+                          )}
+                          {st.links && st.links.length > 0 && (
+                            <div className="flex flex-wrap gap-3 pt-0.5">
+                              {st.links.map((lk) => (
+                                <a
+                                  key={lk.url}
+                                  href={lk.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:underline"
+                                >
+                                  {lk.label} <ExternalLink className="h-3 w-3" />
+                                </a>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </label>
+                    </div>
+                  );
+                })}
+
+                {sec.footerNote && (
+                  <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3.5 text-xs font-medium text-emerald-900">
+                    {sec.footerNote}
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+        );
+      })}
     </div>
   );
 }

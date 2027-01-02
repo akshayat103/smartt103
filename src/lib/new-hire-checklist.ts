@@ -1,8 +1,30 @@
+export interface MembershipContact {
+  name: string;
+  email: string;
+  note?: string;
+}
+
+export const MEMBERSHIP_TEAM_CONTACTS: MembershipContact[] = [
+  {
+    name: "Radhika Shyam",
+    email: "radhika.shyam@gmail.com",
+    note: "Adult & Troop Membership",
+  },
+  {
+    name: "Deepa Shankar",
+    email: "deepshank@hotmail.com",
+    note: "Adult & Scout Membership",
+  },
+];
+
 export interface NewHireStep {
   id: string;
   label: string;
   details?: string;
   note?: string;
+  recommendedFileName?: string;
+  driveSubfolder?: "Adult Registration" | "Scout Registration";
+  mentionsMembershipTeam?: boolean;
   links?: Array<{ label: string; url: string }>;
 }
 
@@ -16,8 +38,23 @@ export interface NewHireSection {
 
 export const NEW_HIRE_SECTIONS: NewHireSection[] = [
   {
+    id: "section_0_drive",
+    title: "Google Drive Folder Setup",
+    subtitle: "Create your shared onboarding folder before uploading documents",
+    steps: [
+      {
+        id: "drive_1_setup",
+        label:
+          'Create a Google Drive folder for your family, add two sub-folders named "Adult Registration" and "Scout Registration", and share access with the Membership Team',
+        details:
+          'Inside your main Google Drive folder (e.g. "<Scout Name> - Troop 103 Registration"), create two sub-folders: "Adult Registration" and "Scout Registration". Share the main folder with Editor or Viewer access to the Membership Team listed at the top.',
+        mentionsMembershipTeam: true,
+      },
+    ],
+  },
+  {
     id: "section_1_adult",
-    title: "Section 1 — Details on New Adult Registration",
+    title: "Section 1 — Adult Registration",
     subtitle: "For the parents who are currently not a BSA member",
     steps: [
       {
@@ -28,17 +65,22 @@ export const NEW_HIRE_SECTIONS: NewHireSection[] = [
       {
         id: "adult_2_syt",
         label:
-          "2) Complete the Safeguarding Youth Training (SYT) (previously called Youth Protection Training) and get the Certificate",
+          "2) Complete the Safeguarding Youth Training (SYT) (previously called Youth Protection Training) and save the Certificate",
         details:
-          "Log in to https://my.scouting.org/ with your individual adult account (created in step #1) to start SYT.",
+          "Log in to https://my.scouting.org/ with your individual adult account (created in step #1) to start SYT. Upload the certificate to your Google Drive folder.",
         note: "Note: SYT must be completed before proceeding to online application in step #3.",
+        recommendedFileName: "Adult_SYT_Certificate.pdf",
+        driveSubfolder: "Adult Registration",
         links: [{ label: "https://my.scouting.org/", url: "https://my.scouting.org/" }],
       },
       {
         id: "adult_3_application",
         label:
-          "3) Complete the online application for Adult members to join Troop 103 and forward the invoice to the Membership team (radhika.shyam@gmail.com, deepshank@hotmail.com)",
+          "3) Complete the online application for Adult members to join Troop 103 and forward/upload the invoice for the Membership Team",
         note: "Note: During Adult payment, please UNCHECK the Scout Life magazine subscription as this would be checked for your scout and paid during the scout's registration.",
+        recommendedFileName: "Adult_Application_Invoice.pdf",
+        driveSubfolder: "Adult Registration",
+        mentionsMembershipTeam: true,
         links: [
           {
             label: "Adult Online Application",
@@ -49,10 +91,12 @@ export const NEW_HIRE_SECTIONS: NewHireSection[] = [
       {
         id: "adult_4_medical",
         label:
-          "4) Medical Form A, B (2 pages) for adults — Print and bring the completed, signed hard copy to the next weekly scout meeting",
+          "4) Medical Form A, B (2 pages) for adults — Complete, sign, upload a scan, and bring the hard copy to the next weekly scout meeting",
         details:
           "We'll collect Form C later as it needs a physician's sign (needed when signing up for summer camp). Complete medical forms A (1 page) and B (2 pages).",
         note: "Note: TDAP vaccine validity should be until the end of Dec 2026. If not, kindly get it updated.",
+        recommendedFileName: "Adult_Medical_Form_AB.pdf",
+        driveSubfolder: "Adult Registration",
         links: [
           {
             label: "BSA Medical Form A & B (PDF)",
@@ -63,7 +107,9 @@ export const NEW_HIRE_SECTIONS: NewHireSection[] = [
       {
         id: "adult_5_insurance",
         label:
-          "5) Copy of medical insurance for adult (both sides) — Print and bring the hard copy to the next weekly scout meeting",
+          "5) Copy of medical insurance for adult (both sides) — Upload a scan and bring the hard copy to the next weekly scout meeting",
+        recommendedFileName: "Adult_Insurance_Card.pdf",
+        driveSubfolder: "Adult Registration",
       },
       {
         id: "adult_6a_ab506",
@@ -86,15 +132,17 @@ export const NEW_HIRE_SECTIONS: NewHireSection[] = [
       {
         id: "adult_7_committee",
         label:
-          "7) TROOP / TEAM COMMITTEE CHAIR & COMMITTEE TRAINING Certificate — Complete all 3 courses and print the certificate",
+          "7) TROOP / TEAM COMMITTEE CHAIR & COMMITTEE TRAINING Certificate — Complete all 3 courses, upload & print the certificate",
         details:
-          "Login to my.scouting.org → My Training → Training Center → Scouts BSA link → Select Scouts BSA - Troop Committee Training → Complete all 3 courses → Print the certificate.",
+          "Login to my.scouting.org → My Training → Training Center → Scouts BSA link → Select Scouts BSA - Troop Committee Training → Complete all 3 courses → Print & upload the certificate.",
+        recommendedFileName: "Adult_Troop_Committee_Certificate.pdf",
+        driveSubfolder: "Adult Registration",
       },
     ],
   },
   {
     id: "section_2_scout",
-    title: "Section 2 — New Scout Registration",
+    title: "Section 2 — Scout Registration",
     steps: [
       {
         id: "scout_1_account",
@@ -104,8 +152,11 @@ export const NEW_HIRE_SECTIONS: NewHireSection[] = [
       {
         id: "scout_2_application",
         label:
-          "2) Complete the online application for Scout to join Troop 103 and forward the invoice to the Membership team (deepshank@hotmail.com)",
+          "2) Complete the online application for Scout to join Troop 103 and forward/upload the invoice for the Membership Team",
         note: "Note: During new scout payment, the Scout Life magazine subscription would be checked for your scout and must be paid during the scout's registration.",
+        recommendedFileName: "Scout_Application_Invoice.pdf",
+        driveSubfolder: "Scout Registration",
+        mentionsMembershipTeam: true,
         links: [
           {
             label: "Scout Online Application",
@@ -121,10 +172,13 @@ export const NEW_HIRE_SECTIONS: NewHireSection[] = [
       {
         id: "scout_4_medical",
         label:
-          "4) Medical Form A, B (2 pages) for scout — Print and bring the hard copy to the next weekly scout meeting for the Membership team",
+          "4) Medical Form A, B (2 pages) for scout — Upload a scan and bring the hard copy to the next weekly scout meeting for the Membership Team",
         details:
           "We'll collect Form C later as it needs a physician's sign (needed for summer camp). Complete medical forms A (1 page) and B (2 pages).",
         note: "Note: TDAP vaccine validity should be until the end of Dec 2026. If not, kindly get it updated.",
+        recommendedFileName: "Scout_Medical_Form_AB.pdf",
+        driveSubfolder: "Scout Registration",
+        mentionsMembershipTeam: true,
         links: [
           {
             label: "BSA Medical Form A & B (PDF)",
@@ -135,17 +189,30 @@ export const NEW_HIRE_SECTIONS: NewHireSection[] = [
       {
         id: "scout_5_insurance",
         label:
-          "5) Copy of medical insurance (both sides) — Print and bring the hard copy to the next weekly scout meeting for the Membership team",
+          "5) Copy of medical insurance (both sides) — Upload a scan and bring the hard copy to the next weekly scout meeting for the Membership Team",
+        recommendedFileName: "Scout_Insurance_Card.pdf",
+        driveSubfolder: "Scout Registration",
+        mentionsMembershipTeam: true,
       },
       {
         id: "scout_6_otc_med",
         label:
-          "6) Complete the Over the counter medication form — Print and bring the hard copy to the weekly scout meeting for the Membership team",
+          "6) Complete the Over the counter medication form — Upload a scan and bring the hard copy to the weekly scout meeting for the Membership Team",
+        recommendedFileName: "Scout_OTC_Medication_Form.pdf",
+        driveSubfolder: "Scout Registration",
+        mentionsMembershipTeam: true,
       },
+    ],
+  },
+  {
+    id: "section_3_purchases",
+    title: "Section 3 — Purchases (Scout Uniform & Items)",
+    subtitle: "Items to purchase from Scout shops",
+    steps: [
       {
         id: "scout_7_uniform_shirt",
         label:
-          "7i) Uniform: Boy Scout Shirt (Golden Gate Area Council patch might be part of some shirts; if not, purchase separately)",
+          "i) Boy Scout Shirt (Golden Gate Area Council patch might be part of some shirts; if not, purchase separately)",
         note: "Tip: Buy a size or 2 bigger than the current size for Shirt and Pant as the scouts grow up fast.",
         links: [
           {
@@ -156,33 +223,33 @@ export const NEW_HIRE_SECTIONS: NewHireSection[] = [
       },
       {
         id: "scout_7_uniform_pants",
-        label: "7ii) Uniform: Boy Scout Pants",
+        label: "ii) Boy Scout Pants",
       },
       {
         id: "scout_7_uniform_hat",
-        label: "7iii) Uniform: Boy Scout Hat",
+        label: "iii) Boy Scout Hat",
       },
       {
         id: "scout_7_uniform_socks",
-        label: "7iv) Uniform: Boy Scout Socks",
+        label: "iv) Boy Scout Socks",
       },
       {
         id: "scout_7_uniform_belt",
-        label: "7v) Uniform: Boy Scout Belt",
+        label: "v) Boy Scout Belt",
       },
       {
         id: "scout_7_uniform_book",
         label:
-          "7vi) Uniform: Boy Scout book & book cover (book cover is not mandatory but helps keep the book from ripping apart)",
+          "vi) Boy Scout book & book cover (book cover is not mandatory but helps keep the book from ripping apart)",
       },
       {
         id: "scout_7_uniform_sash",
         label:
-          "7vii) Uniform: Sash (Scouts need this to patch merit badges they complete; can be bought later)",
+          "vii) Sash (Scouts need this to patch merit badges they complete; can be bought later)",
       },
       {
         id: "scout_7_uniform_sash_pin",
-        label: "7viii) Uniform: Sash pin (Can be bought later)",
+        label: "viii) Sash pin (Can be bought later)",
       },
     ],
     footerNote:
