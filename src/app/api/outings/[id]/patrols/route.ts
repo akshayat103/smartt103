@@ -159,7 +159,10 @@ export async function GET(
     };
   });
 
-  const patrolsPublished = Boolean(meta.patrolsPublished);
+  const anyScoutHasPatrolName = (participants ?? []).some(
+    (p) => p.participant_type === "scout" && Boolean(p.patrol_name)
+  );
+  const patrolsPublished = Boolean(meta.patrolsPublished) || anyScoutHasPatrolName;
 
   return NextResponse.json({
     scouts,

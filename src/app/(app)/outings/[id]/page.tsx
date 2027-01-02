@@ -25,6 +25,7 @@ import { LEADERSHIP_ROLES, hasAnyRole, hasPermission } from "@/lib/rbac";
 import {
   CAMPING_CHECKLIST_SECTIONS,
   CHECKLIST_ITEM_LINKS,
+  parseScoutLeaderNames,
   type OutingDetails,
 } from "@/lib/outing-rsvp";
 import type { InventoryItem, RoleName } from "@/lib/types";
@@ -998,9 +999,10 @@ export default function OutingDetailPage() {
                           const splEmailSet = new Set(
                             (outing.spl_users ?? []).map((u) => u.email.trim().toLowerCase())
                           );
-                          const splNameSet = new Set(
-                            (outing.spl_users ?? []).map((u) => u.full_name.trim().toLowerCase())
-                          );
+                          const splNameSet = new Set([
+                            ...(outing.spl_users ?? []).map((u) => u.full_name.trim().toLowerCase()),
+                            ...parseScoutLeaderNames(outing.details?.scoutLeader),
+                          ]);
                           const scoutEmail = (ans.scout_email || s.user?.email || "").trim().toLowerCase();
                           const scoutName = (s.participant_name || "").trim().toLowerCase();
                           const scoutUserId = s.user_id ?? s.user?.id ?? null;
