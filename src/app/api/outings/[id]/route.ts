@@ -96,6 +96,7 @@ export async function GET(
       equipment: enrichedEquipment,
       details: meta.details,
       rsvp_enabled: meta.rsvpForm.enabled,
+      patrols_published: Boolean(meta.patrolsPublished),
       spl_user_ids: meta.splUserIds,
       spl_users: splUsers,
       patrols: meta.patrols ?? [],

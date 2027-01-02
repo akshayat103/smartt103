@@ -131,11 +131,13 @@ export function OutingRsvpPanel({
         );
         const parsed = parseAnswers(first.role);
         if (!parsed.dietary_restrictions) parsed.dietary_restrictions = "No";
+        if (!parsed.leadership_role) parsed.leadership_role = "None at all";
         if (!parsed.parents_email && data.userEmail) parsed.parents_email = data.userEmail;
         setAnswers(parsed);
       } else if (mine.length === 0) {
         setAnswers((prev) => ({
           dietary_restrictions: "No",
+          leadership_role: "None at all",
           ...(data.userEmail ? { parents_email: data.userEmail } : {}),
           ...prev,
         }));
@@ -185,7 +187,7 @@ export function OutingRsvpPanel({
         response_id: editingResponseId,
         participant_name: derivedName,
         participant_type: participantType,
-        rsvp_status: rsvpStatus,
+        rsvp_status: "confirmed",
         patrol_name: answers.patrol ?? "",
         answers,
       }),
@@ -212,6 +214,7 @@ export function OutingRsvpPanel({
     ];
     const prefilled: Record<string, string> = {
       dietary_restrictions: "No",
+      leadership_role: "None at all",
       ...(loggedInUserEmail ? { parents_email: loggedInUserEmail } : {}),
     };
     for (const k of sharedKeys) {
@@ -260,6 +263,7 @@ export function OutingRsvpPanel({
     ];
     const prefilled: Record<string, string> = {
       dietary_restrictions: "No",
+      leadership_role: "None at all",
       ...(loggedInUserEmail ? { parents_email: loggedInUserEmail } : {}),
     };
     for (const k of sharedKeys) {
@@ -290,8 +294,33 @@ export function OutingRsvpPanel({
       return;
     }
     setRsvpStatus("declined");
-    setNotice("Your registration has been cancelled.");
-    load();
+    setNotice("Registration backed off.");
+    load(true);
+  }
+
+  async function handleReregister(targetId: string) {
+    setSubmitting(true);
+    setError(null);
+    setNotice(null);
+    const res = await fetch(`/api/outings/${outingId}/rsvp`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "reregister",
+        response_id: targetId,
+      }),
+    });
+    const data = await res.json();
+    setSubmitting(false);
+    if (!res.ok) {
+      setError(data.error || "Failed to re-register");
+      return;
+    }
+    if (editingResponseId === targetId) {
+      setRsvpStatus("confirmed");
+    }
+    setNotice("Re-registered successfully!");
+    load(true);
   }
 
   async function saveManageSettings(
@@ -559,6 +588,13 @@ export function OutingRsvpPanel({
         if (f.type === "email" && val && !emailRegex.test(val)) {
           return `Please enter a valid email address for "${f.label}".`;
         }
+        if (
+          (f.id === "adult_phone" || f.label.toLowerCase().includes("adult phone")) &&
+          val &&
+          !/^\d+$/.test(val)
+        ) {
+          return `"${f.label}" must contain only numbers (e.g. 5551234567).`;
+        }
       }
       return null;
     }
@@ -614,21 +650,32 @@ export function OutingRsvpPanel({
                     ? `Adult: ${row.participant_name}`
                     : `Scout #${scoutCounter}: ${row.participant_name}`;
                   return (
-                    <button
-                      key={row.id}
-                      type="button"
-                      onClick={() => startEditScout(row)}
-                      className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
-                        isSelected
-                          ? "border-emerald-600 bg-emerald-50 text-emerald-900"
-                          : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
-                      }`}
-                    >
-                      <span>{label}</span>
-                      <Badge variant={row.rsvp_status === "declined" ? "red" : "green"}>
-                        {row.rsvp_status === "declined" ? "Backed-off" : "Saved"}
-                      </Badge>
-                    </button>
+                    <div key={row.id} className="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => startEditScout(row)}
+                        className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                          isSelected
+                            ? "border-emerald-600 bg-emerald-50 text-emerald-900"
+                            : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                        }`}
+                      >
+                        <span>{label}</span>
+                        <Badge variant={row.rsvp_status === "declined" ? "red" : "green"}>
+                          {row.rsvp_status === "declined" ? "Backed-off" : "Saved"}
+                        </Badge>
+                      </button>
+                      {!isAdult && row.rsvp_status === "declined" && !pastDeadline && (
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => handleReregister(row.id)}
+                          className="rounded-lg bg-emerald-700 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                        >
+                          Re-register
+                        </button>
+                      )}
+                    </div>
                   );
                 });
               })()}
@@ -778,6 +825,16 @@ export function OutingRsvpPanel({
                 className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 hover:bg-rose-100"
               >
                 Back Off Registration
+              </button>
+            )}
+            {editingResponseId && rsvpStatus === "declined" && !pastDeadline && (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => handleReregister(editingResponseId)}
+                className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+              >
+                Re-register Now
               </button>
             )}
           </div>

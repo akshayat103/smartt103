@@ -40,6 +40,7 @@ interface OutingDetail {
   description: string | null;
   status: string;
   rsvp_enabled?: boolean;
+  patrols_published?: boolean;
   organizer?: { id: string; full_name: string; email: string } | null;
   spl_user_ids?: string[];
   spl_users?: Array<{ id: string; full_name: string; email: string }>;
@@ -109,6 +110,7 @@ export default function OutingDetailPage() {
   const [isQuartermaster, setIsQuartermaster] = useState(false);
   const [canRequestGear, setCanRequestGear] = useState(false);
   const [canCreateChecklist, setCanCreateChecklist] = useState(false);
+  const [canViewParticipants, setCanViewParticipants] = useState(false);
   const [checklistExpanded, setChecklistExpanded] = useState(false);
   const [isScoutOnly, setIsScoutOnly] = useState(false);
   const [reqForm, setReqForm] = useState({
@@ -239,6 +241,14 @@ export default function OutingDetailPage() {
     setIsScoutOnly(scoutOnly);
     if (scoutOnly) {
       setActiveTab((prev) => (prev === "equipment" || prev === "participants" ? "patrols" : prev));
+    }
+    const canAlwaysViewPart =
+      hasAnyRole(userRoles, ["super_admin", "troop_admin", "scoutmaster", "scout_leader"]) ||
+      Boolean(rsvpRes.canManageRsvp);
+    const canViewPart = canAlwaysViewPart || Boolean(oRes.outing?.patrols_published);
+    setCanViewParticipants(canViewPart);
+    if (!canViewPart) {
+      setActiveTab((prev) => (prev === "participants" ? "patrols" : prev));
     }
     const canReq = hasPermission(userRoles, "borrowing.request") || Boolean(rsvpRes.canManageRsvp);
     setCanRequestGear(canReq);
@@ -835,7 +845,7 @@ export default function OutingDetailPage() {
             Equipment Checklist
           </button>
         )}
-        {!isScoutOnly && (
+        {!isScoutOnly && canViewParticipants && (
           <button
             type="button"
             onClick={() => {
@@ -890,7 +900,7 @@ export default function OutingDetailPage() {
 
       {activeTab === "rsvp" ? (
         <OutingRsvpPanel outingId={outingId} mode="member" />
-      ) : activeTab === "participants" ? (
+      ) : activeTab === "participants" && canViewParticipants ? (
         (() => {
           const confirmed = (outing.participants ?? []).filter(
             (p) => p.rsvp_status === "confirmed"

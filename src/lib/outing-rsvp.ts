@@ -235,7 +235,7 @@ export const DEFAULT_RSVP_FIELDS: RsvpField[] = [
     label: "Adult Phone number",
     type: "tel",
     required: true,
-    placeholder: "(555) 123-4567",
+    placeholder: "5551234567",
   },
   {
     id: "attending_driving_choice",

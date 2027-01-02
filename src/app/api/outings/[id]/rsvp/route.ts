@@ -350,12 +350,64 @@ export async function POST(
     );
   }
 
+  if (action === "reregister") {
+    if (!responseId) {
+      return NextResponse.json({ error: "response_id is required to re-register" }, { status: 400 });
+    }
+    const { data: restored, error: restoreErr } = await admin
+      .from("outing_participants")
+      .update({ rsvp_status: "confirmed" })
+      .eq("id", responseId)
+      .eq("outing_id", outingId)
+      .eq("user_id", auth.ctx.user.id)
+      .select("*")
+      .single();
+    if (restoreErr || !restored) {
+      return NextResponse.json(
+        { error: restoreErr?.message ?? "Failed to re-register" },
+        { status: 500 }
+      );
+    }
+    // Also re-confirm linked attending parent if present in saved answers
+    if (restored.role && String(restored.role).startsWith("{")) {
+      try {
+        const parsed = JSON.parse(String(restored.role)) as { answers?: Record<string, string> };
+        const drivingChoice = String(parsed.answers?.attending_driving_choice ?? "").trim();
+        const adultWillAttend =
+          drivingChoice.startsWith("Drive and attend") ||
+          drivingChoice.toLowerCase().includes("will attend");
+        const parentName = String(
+          parsed.answers?.parent_signature_name || parsed.answers?.parent_name || ""
+        ).trim();
+        if (adultWillAttend && parentName) {
+          await admin
+            .from("outing_participants")
+            .update({ rsvp_status: "confirmed" })
+            .eq("outing_id", outingId)
+            .eq("user_id", auth.ctx.user.id)
+            .eq("participant_type", "adult")
+            .ilike("participant_name", parentName);
+        }
+      } catch {
+        // ignore
+      }
+    }
+    return NextResponse.json({ response: restored });
+  }
+
   const participantName = String(
     body.participant_name || auth.ctx.user.full_name || "Member"
   ).trim();
   const participantType =
     body.participant_type === "adult" ? "adult" : "scout";
   const answersObj = (body.answers ?? {}) as Record<string, string>;
+  const adultPhone = String(answersObj.adult_phone ?? "").trim();
+  if (adultPhone && !/^\d+$/.test(adultPhone)) {
+    return NextResponse.json(
+      { error: "Adult Phone number must contain only numbers." },
+      { status: 400 }
+    );
+  }
   const leadershipChoice = String(answersObj.leadership_role ?? "").trim();
   if (
     participantType === "scout" &&
