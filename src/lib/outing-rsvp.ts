@@ -34,12 +34,136 @@ export interface OutingDetails {
   googleMapsUrl?: string;
 }
 
+export interface PatrolMenuItem {
+  id: string;
+  category: "Dinner" | "Breakfast";
+  name: string;
+  ingredients: string[];
+}
+
+export const PATROL_MENU_OPTIONS: Record<
+  "Dinner" | "Breakfast",
+  Array<{ name: string; ingredients: string[] }>
+> = {
+  Dinner: [
+    {
+      name: "Tacos / Fajitas",
+      ingredients: [
+        "Ground beef or chicken",
+        "Taco seasoning",
+        "Tortillas",
+        "Shredded cheese",
+        "Lettuce & tomatoes",
+        "Salsa & sour cream",
+      ],
+    },
+    {
+      name: "Spaghetti & Meatballs",
+      ingredients: [
+        "Spaghetti pasta",
+        "Marinara sauce",
+        "Meatballs",
+        "Parmesan cheese",
+        "Garlic bread",
+      ],
+    },
+    {
+      name: "Campfire Burgers & Hot Dogs",
+      ingredients: [
+        "Beef patties & hot dogs",
+        "Burger & hot dog buns",
+        "Cheddar slices",
+        "Ketchup, mustard & relish",
+        "Chips",
+      ],
+    },
+    {
+      name: "Chili & Cornbread",
+      ingredients: [
+        "Kidney & black beans",
+        "Ground beef or veggie crumbles",
+        "Diced tomatoes",
+        "Chili seasoning",
+        "Cornbread mix",
+      ],
+    },
+    {
+      name: "Mac & Cheese with Grilled Chicken",
+      ingredients: [
+        "Elbow macaroni",
+        "Cheddar cheese sauce",
+        "Milk & butter",
+        "Grilled chicken strips",
+      ],
+    },
+    {
+      name: "Foil Packet Chicken & Veggies",
+      ingredients: [
+        "Chicken breast",
+        "Diced potatoes & carrots",
+        "Bell peppers & onions",
+        "Olive oil & seasoning",
+      ],
+    },
+  ],
+  Breakfast: [
+    {
+      name: "Pancakes & Sausage",
+      ingredients: [
+        "Pancake mix",
+        "Maple syrup",
+        "Butter",
+        "Breakfast sausage links",
+        "Milk or water",
+      ],
+    },
+    {
+      name: "Scrambled Eggs & Bacon",
+      ingredients: [
+        "Eggs",
+        "Bacon strips",
+        "Shredded cheese",
+        "Butter, salt & pepper",
+        "Toast",
+      ],
+    },
+    {
+      name: "Breakfast Burritos",
+      ingredients: [
+        "Flour tortillas",
+        "Scrambled eggs",
+        "Sausage or bacon",
+        "Hash browns",
+        "Cheddar cheese & salsa",
+      ],
+    },
+    {
+      name: "Oatmeal & Fresh Fruit",
+      ingredients: [
+        "Rolled oats",
+        "Brown sugar & cinnamon",
+        "Bananas & berries",
+        "Milk",
+      ],
+    },
+    {
+      name: "Bagels, Cream Cheese & Fruit",
+      ingredients: [
+        "Assorted bagels",
+        "Cream cheese & jam",
+        "Apples & oranges",
+      ],
+    },
+  ],
+};
+
 export interface PatrolGroup {
   id: string;
   name: string;
   patrolLeaderId: string | null;
   assistantPatrolLeaderId: string | null;
   memberIds: string[];
+  menuItems?: PatrolMenuItem[];
 }
 
 export interface EventLeaderAccess {

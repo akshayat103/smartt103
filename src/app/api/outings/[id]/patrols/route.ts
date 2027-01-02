@@ -169,6 +169,7 @@ export async function GET(
     patrols: canEditPatrols || patrolsPublished ? cleanedPatrols : [],
     patrolsPublished,
     canEditPatrols,
+    currentUserEmail: (auth.ctx.user.email ?? "").trim().toLowerCase(),
     rsvpEnabled: meta.rsvpForm.enabled,
   });
 }
@@ -230,6 +231,63 @@ export async function PATCH(
       });
     }
   }
+  const body = await request.json();
+
+  // Allow a Patrol Leader (matching login email) to save menu items for their own patrol
+  if (body.action === "update_menu") {
+    const patrolId = String(body.patrolId ?? "");
+    const menuItems = Array.isArray(body.menuItems) ? body.menuItems : [];
+    const targetPatrol = (meta.patrols ?? []).find((p) => p.id === patrolId);
+    if (!targetPatrol) {
+      return NextResponse.json({ error: "Patrol not found" }, { status: 404 });
+    }
+
+    let isThisPatrolLeader = false;
+    if (!canEditByRole && !isSpl && targetPatrol.patrolLeaderId && auth.ctx.user.email) {
+      const { data: plRow } = await admin
+        .from("outing_participants")
+        .select("role, user:users!outing_participants_user_id_fkey(email)")
+        .eq("id", targetPatrol.patrolLeaderId)
+        .maybeSingle();
+      if (plRow) {
+        let scoutEmail = "";
+        if (plRow.role && String(plRow.role).startsWith("{")) {
+          try {
+            const parsed = JSON.parse(String(plRow.role)) as { answers?: Record<string, string> };
+            scoutEmail = (parsed.answers?.scout_email ?? "").trim().toLowerCase();
+          } catch {
+            // ignore
+          }
+        }
+        const uObj = plRow.user as unknown as { email?: string } | null;
+        const plEmail = scoutEmail || (uObj?.email ?? "").trim().toLowerCase();
+        isThisPatrolLeader = plEmail === auth.ctx.user.email.trim().toLowerCase();
+      }
+    }
+
+    if (!canEditByRole && !isSpl && !isThisPatrolLeader) {
+      return NextResponse.json(
+        { error: "Forbidden: only the Patrol Leader or outing leaders can update this patrol menu" },
+        { status: 403 }
+      );
+    }
+
+    meta.patrols = (meta.patrols ?? []).map((p) =>
+      p.id === patrolId ? { ...p, menuItems } : p
+    );
+
+    const { error: menuErr } = await admin
+      .from("outings")
+      .update({ notes: serializeOutingMeta(meta) })
+      .eq("id", outingId);
+
+    if (menuErr) {
+      return NextResponse.json({ error: menuErr.message }, { status: 500 });
+    }
+
+    return NextResponse.json({ patrols: meta.patrols });
+  }
+
   if (!canEditByRole && !isSpl) {
     return NextResponse.json(
       {
@@ -240,7 +298,6 @@ export async function PATCH(
     );
   }
 
-  const body = await request.json();
   const rawPatrols: PatrolGroup[] = Array.isArray(body.patrols) ? body.patrols : [];
   const patrols: PatrolGroup[] = rawPatrols.map((p) => {
     const memberSet = new Set(p.memberIds ?? []);

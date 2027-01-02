@@ -1,9 +1,24 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Users, GripVertical, Shield, Save, AlertTriangle } from "lucide-react";
+import {
+  Users,
+  GripVertical,
+  Shield,
+  Save,
+  AlertTriangle,
+  ChevronDown,
+  ChevronRight,
+  UtensilsCrossed,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import { Badge } from "@/components/ui";
-import type { PatrolGroup } from "@/lib/outing-rsvp";
+import {
+  PATROL_MENU_OPTIONS,
+  type PatrolGroup,
+  type PatrolMenuItem,
+} from "@/lib/outing-rsvp";
 
 interface ScoutOption {
   id: string;
@@ -20,6 +35,12 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
   const [patrols, setPatrols] = useState<PatrolGroup[]>([]);
   const [patrolsPublished, setPatrolsPublished] = useState(false);
   const [canEdit, setCanEdit] = useState(false);
+  const [currentUserEmail, setCurrentUserEmail] = useState("");
+  const [menuExpandedByPatrol, setMenuExpandedByPatrol] = useState<Record<string, boolean>>({});
+  const [menuDraftByPatrol, setMenuDraftByPatrol] = useState<
+    Record<string, { category: "Dinner" | "Breakfast"; itemName: string }>
+  >({});
+  const [savingMenuPatrolId, setSavingMenuPatrolId] = useState<string | null>(null);
   const [rsvpEnabled, setRsvpEnabled] = useState(false);
   const [patrolCountInput, setPatrolCountInput] = useState(2);
   const [dragScoutId, setDragScoutId] = useState<string | null>(null);
@@ -42,6 +63,7 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
         setPatrolCountInput(loadedPatrols.length);
       }
       setCanEdit(Boolean(data.canEditPatrols));
+      setCurrentUserEmail(String(data.currentUserEmail ?? "").trim().toLowerCase());
       setRsvpEnabled(Boolean(data.rsvpEnabled));
     }
     setLoading(false);
@@ -136,6 +158,29 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
     setPatrols((prev) =>
       prev.map((p) => (p.id === patrolId ? { ...p, ...patch } : p))
     );
+  }
+
+  async function savePatrolMenu(patrolId: string, nextMenuItems: PatrolMenuItem[]) {
+    setSavingMenuPatrolId(patrolId);
+    setError(null);
+    setNotice(null);
+    const res = await fetch(`/api/outings/${outingId}/patrols`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "update_menu",
+        patrolId,
+        menuItems: nextMenuItems,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setSavingMenuPatrolId(null);
+    if (!res.ok) {
+      setError(data.error || "Failed to save patrol menu");
+      return;
+    }
+    updatePatrol(patrolId, { menuItems: nextMenuItems });
+    setNotice("Patrol menu saved!");
   }
 
   function handleRandomizePatrols() {
@@ -548,7 +593,7 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
             : "Patrol assignments have not been published yet."}
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4">
           {patrols.map((p) => {
             const members = p.memberIds
               .map((id) => scoutMap.get(id))
@@ -667,6 +712,194 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                     ))
                   )}
                 </div>
+
+                {/* Collapsible Patrol Menu Section */}
+                {(() => {
+                  const plScout = p.patrolLeaderId ? scoutMap.get(p.patrolLeaderId) : null;
+                  const isThisPatrolLeader = Boolean(
+                    currentUserEmail &&
+                      plScout?.email &&
+                      plScout.email.trim().toLowerCase() === currentUserEmail
+                  );
+                  const canEditMenu = canEdit || isThisPatrolLeader;
+                  const menuExpanded = Boolean(menuExpandedByPatrol[p.id]);
+                  const menuItems = p.menuItems ?? [];
+                  const draft = menuDraftByPatrol[p.id] ?? {
+                    category: "Dinner" as const,
+                    itemName: "",
+                  };
+                  const categoryOptions = PATROL_MENU_OPTIONS[draft.category] ?? [];
+                  const selectedOption = categoryOptions.find(
+                    (opt) => opt.name === draft.itemName
+                  );
+
+                  return (
+                    <div className="border-t border-slate-100 pt-3">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setMenuExpandedByPatrol((prev) => ({
+                            ...prev,
+                            [p.id]: !prev[p.id],
+                          }))
+                        }
+                        className="flex w-full items-center justify-between text-left text-xs font-semibold text-slate-800 hover:text-emerald-800"
+                      >
+                        <span className="flex items-center gap-2">
+                          {menuExpanded ? (
+                            <ChevronDown className="h-4 w-4 text-slate-400" />
+                          ) : (
+                            <ChevronRight className="h-4 w-4 text-slate-400" />
+                          )}
+                          <UtensilsCrossed className="h-3.5 w-3.5 text-emerald-700" />
+                          <span>Menu ({menuItems.length})</span>
+                        </span>
+                        <span className="text-[11px] font-medium text-slate-500">
+                          {menuExpanded ? "Hide" : "Show"}
+                        </span>
+                      </button>
+
+                      {menuExpanded && (
+                        <div className="mt-3 space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-xs">
+                          {canEditMenu && (
+                            <div className="space-y-2.5 rounded-lg border border-slate-200 bg-white p-3">
+                              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                <div>
+                                  <label className="block text-[11px] font-medium text-slate-600">
+                                    Category
+                                  </label>
+                                  <select
+                                    value={draft.category}
+                                    onChange={(e) =>
+                                      setMenuDraftByPatrol((prev) => ({
+                                        ...prev,
+                                        [p.id]: {
+                                          category: e.target.value as "Dinner" | "Breakfast",
+                                          itemName: "",
+                                        },
+                                      }))
+                                    }
+                                    className="mt-1 w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                                  >
+                                    <option value="Dinner">Dinner</option>
+                                    <option value="Breakfast">Breakfast</option>
+                                  </select>
+                                </div>
+                                <div>
+                                  <label className="block text-[11px] font-medium text-slate-600">
+                                    Food Menu
+                                  </label>
+                                  <select
+                                    value={draft.itemName}
+                                    onChange={(e) =>
+                                      setMenuDraftByPatrol((prev) => ({
+                                        ...prev,
+                                        [p.id]: {
+                                          ...draft,
+                                          itemName: e.target.value,
+                                        },
+                                      }))
+                                    }
+                                    className="mt-1 w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                                  >
+                                    <option value="">Select menu item...</option>
+                                    {categoryOptions.map((opt) => (
+                                      <option key={opt.name} value={opt.name}>
+                                        {opt.name}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                              </div>
+
+                              {selectedOption && (
+                                <div className="rounded-md bg-emerald-50/70 p-2.5 text-[11px] text-slate-700">
+                                  <span className="font-semibold text-emerald-900">
+                                    Ingredients:{" "}
+                                  </span>
+                                  {selectedOption.ingredients.join(", ")}
+                                </div>
+                              )}
+
+                              <div className="flex justify-end">
+                                <button
+                                  type="button"
+                                  disabled={!selectedOption || savingMenuPatrolId === p.id}
+                                  onClick={() => {
+                                    if (!selectedOption) return;
+                                    const nextItem: PatrolMenuItem = {
+                                      id: `menu-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                                      category: draft.category,
+                                      name: selectedOption.name,
+                                      ingredients: selectedOption.ingredients,
+                                    };
+                                    savePatrolMenu(p.id, [...menuItems, nextItem]);
+                                    setMenuDraftByPatrol((prev) => ({
+                                      ...prev,
+                                      [p.id]: { ...draft, itemName: "" },
+                                    }));
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+                                >
+                                  <Plus className="h-3.5 w-3.5" />
+                                  {savingMenuPatrolId === p.id ? "Saving..." : "Add & Save Menu Item"}
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          {menuItems.length === 0 ? (
+                            <p className="text-xs italic text-slate-500">
+                              No menu items added for this patrol yet.
+                            </p>
+                          ) : (
+                            <div className="space-y-2">
+                              {menuItems.map((mi) => (
+                                <div
+                                  key={mi.id}
+                                  className="flex items-start justify-between gap-3 rounded-lg border border-slate-200 bg-white p-2.5"
+                                >
+                                  <div>
+                                    <div className="flex items-center gap-2">
+                                      <Badge variant={mi.category === "Dinner" ? "blue" : "amber"}>
+                                        {mi.category}
+                                      </Badge>
+                                      <span className="font-semibold text-slate-900">{mi.name}</span>
+                                    </div>
+                                    {mi.ingredients?.length > 0 && (
+                                      <p className="mt-1 text-[11px] text-slate-600">
+                                        <span className="font-medium text-slate-700">
+                                          Ingredients:
+                                        </span>{" "}
+                                        {mi.ingredients.join(", ")}
+                                      </p>
+                                    )}
+                                  </div>
+                                  {canEditMenu && (
+                                    <button
+                                      type="button"
+                                      disabled={savingMenuPatrolId === p.id}
+                                      onClick={() =>
+                                        savePatrolMenu(
+                                          p.id,
+                                          menuItems.filter((x) => x.id !== mi.id)
+                                        )
+                                      }
+                                      className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                                      title="Remove menu item"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             );
           })}
