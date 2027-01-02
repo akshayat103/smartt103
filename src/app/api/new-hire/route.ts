@@ -25,6 +25,8 @@ export async function GET() {
   const progress = (prefs.new_hire_progress ?? {}) as {
     completedIds?: string[];
     driveLink?: string;
+    scoutName?: string;
+    scoutEmail?: string;
     updatedAt?: string;
   };
 
@@ -35,6 +37,8 @@ export async function GET() {
     status: string;
     completedIds: string[];
     driveLink: string;
+    scoutName: string;
+    scoutEmail: string;
     updatedAt: string | null;
   }> = [];
 
@@ -60,6 +64,8 @@ export async function GET() {
         const uProg = (uPrefs.new_hire_progress ?? {}) as {
           completedIds?: string[];
           driveLink?: string;
+          scoutName?: string;
+          scoutEmail?: string;
           updatedAt?: string;
         };
         return {
@@ -69,6 +75,8 @@ export async function GET() {
           status: u.status,
           completedIds: Array.isArray(uProg.completedIds) ? uProg.completedIds : [],
           driveLink: typeof uProg.driveLink === "string" ? uProg.driveLink : "",
+          scoutName: typeof uProg.scoutName === "string" ? uProg.scoutName : "",
+          scoutEmail: typeof uProg.scoutEmail === "string" ? uProg.scoutEmail : "",
           updatedAt: uProg.updatedAt ?? null,
         };
       });
@@ -78,6 +86,8 @@ export async function GET() {
   return NextResponse.json({
     completedIds: Array.isArray(progress.completedIds) ? progress.completedIds : [],
     driveLink: typeof progress.driveLink === "string" ? progress.driveLink : "",
+    scoutName: typeof progress.scoutName === "string" ? progress.scoutName : "",
+    scoutEmail: typeof progress.scoutEmail === "string" ? progress.scoutEmail : "",
     updatedAt: progress.updatedAt ?? null,
     canReviewNewHires,
     isFreshmanView,
@@ -103,17 +113,40 @@ export async function PATCH(request: Request) {
     .single();
 
   const existingPrefs = ((current?.dashboard_preferences ?? {}) as Record<string, unknown>) || {};
-  const prevProg = (existingPrefs.new_hire_progress ?? {}) as { driveLink?: string };
+  const prevProg = (existingPrefs.new_hire_progress ?? {}) as {
+    driveLink?: string;
+    scoutName?: string;
+    scoutEmail?: string;
+  };
   const driveLink =
     typeof body.driveLink === "string"
       ? body.driveLink.trim()
       : typeof prevProg.driveLink === "string"
         ? prevProg.driveLink
         : "";
+  const scoutName =
+    typeof body.scoutName === "string"
+      ? body.scoutName.trim()
+      : typeof prevProg.scoutName === "string"
+        ? prevProg.scoutName
+        : "";
+  const scoutEmail =
+    typeof body.scoutEmail === "string"
+      ? body.scoutEmail.trim()
+      : typeof prevProg.scoutEmail === "string"
+        ? prevProg.scoutEmail
+        : "";
 
   if (completedIds.includes("drive_1_setup") && !driveLink) {
     return NextResponse.json(
       { error: "Please enter your Google Drive folder link before checking this step." },
+      { status: 400 }
+    );
+  }
+
+  if (completedIds.includes("scout_0_info") && (!scoutName || !scoutEmail)) {
+    return NextResponse.json(
+      { error: "Please enter Scout's Name and Email before checking this step." },
       { status: 400 }
     );
   }
@@ -125,6 +158,8 @@ export async function PATCH(request: Request) {
     new_hire_progress: {
       completedIds,
       driveLink,
+      scoutName,
+      scoutEmail,
       updatedAt,
     },
   };
@@ -138,5 +173,5 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  return NextResponse.json({ completedIds, driveLink, updatedAt });
+  return NextResponse.json({ completedIds, driveLink, scoutName, scoutEmail, updatedAt });
 }

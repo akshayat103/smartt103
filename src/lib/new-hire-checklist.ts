@@ -145,6 +145,11 @@ export const NEW_HIRE_SECTIONS: NewHireSection[] = [
     title: "Section 2 — Scout Registration",
     steps: [
       {
+        id: "scout_0_info",
+        label: "0) Enter Scout's Name & Email",
+        details: "Provide the joining Scout's full name and email address.",
+      },
+      {
         id: "scout_1_account",
         label: "1) Create a new account for the scout in my.scouting.org",
         links: [{ label: "https://my.scouting.org/", url: "https://my.scouting.org/" }],

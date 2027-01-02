@@ -25,6 +25,8 @@ interface NewHireProgressRow {
   status: string;
   completedIds: string[];
   driveLink?: string;
+  scoutName?: string;
+  scoutEmail?: string;
   updatedAt: string | null;
 }
 
@@ -33,6 +35,8 @@ export default function NewHirePage() {
   const [saving, setSaving] = useState(false);
   const [completedIds, setCompletedIds] = useState<string[]>([]);
   const [driveLink, setDriveLink] = useState("");
+  const [scoutName, setScoutName] = useState("");
+  const [scoutEmail, setScoutEmail] = useState("");
   const [canReviewNewHires, setCanReviewNewHires] = useState(false);
   const [newHires, setNewHires] = useState<NewHireProgressRow[]>([]);
   const [selectedHireId, setSelectedHireId] = useState<string | null>(null);
@@ -52,6 +56,8 @@ export default function NewHirePage() {
     if (res.ok) {
       setCompletedIds(data.completedIds ?? []);
       setDriveLink(typeof data.driveLink === "string" ? data.driveLink : "");
+      setScoutName(typeof data.scoutName === "string" ? data.scoutName : "");
+      setScoutEmail(typeof data.scoutEmail === "string" ? data.scoutEmail : "");
       setCanReviewNewHires(Boolean(data.canReviewNewHires));
       const list: NewHireProgressRow[] = data.newHires ?? [];
       setNewHires(list);
@@ -70,7 +76,12 @@ export default function NewHirePage() {
     setExpandedSections((prev) => ({ ...prev, [secId]: !prev[secId] }));
   }
 
-  async function saveProgress(nextCompletedIds: string[], nextDriveLink: string) {
+  async function saveProgress(
+    nextCompletedIds: string[],
+    nextDriveLink: string,
+    nextScoutName = scoutName,
+    nextScoutEmail = scoutEmail
+  ) {
     setSaving(true);
     setError(null);
     setNotice(null);
@@ -80,6 +91,8 @@ export default function NewHirePage() {
       body: JSON.stringify({
         completedIds: nextCompletedIds,
         driveLink: nextDriveLink,
+        scoutName: nextScoutName,
+        scoutEmail: nextScoutEmail,
       }),
     });
     const data = await res.json().catch(() => ({}));
@@ -99,11 +112,16 @@ export default function NewHirePage() {
       setNotice(null);
       return;
     }
+    if (stepId === "scout_0_info" && isChecking && (!scoutName.trim() || !scoutEmail.trim())) {
+      setError("Please enter Scout's Name and Email before checking this step.");
+      setNotice(null);
+      return;
+    }
     const next = isChecking
       ? [...completedIds, stepId]
       : completedIds.filter((id) => id !== stepId);
     setCompletedIds(next);
-    await saveProgress(next, driveLink);
+    await saveProgress(next, driveLink, scoutName, scoutEmail);
   }
 
   if (loading) {
@@ -228,6 +246,12 @@ export default function NewHirePage() {
                         {selectedHire.updatedAt &&
                           ` • Last updated ${new Date(selectedHire.updatedAt).toLocaleString()}`}
                       </p>
+                      {(selectedHire.scoutName || selectedHire.scoutEmail) && (
+                        <p className="mt-1 text-xs text-slate-700">
+                          <strong>Scout:</strong> {selectedHire.scoutName || "—"}
+                          {selectedHire.scoutEmail ? ` (${selectedHire.scoutEmail})` : ""}
+                        </p>
+                      )}
                       {selectedHire.driveLink && (
                         <a
                           href={selectedHire.driveLink}
@@ -445,6 +469,53 @@ export default function NewHirePage() {
                           </div>
                           {st.details && (
                             <p className="text-xs text-slate-600 leading-relaxed">{st.details}</p>
+                          )}
+                          {st.id === "scout_0_info" && (
+                            <div
+                              className="mt-2 flex flex-wrap items-center gap-2"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <input
+                                type="text"
+                                value={scoutName}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setScoutName(val);
+                                  if (!val.trim() && completedIds.includes("scout_0_info")) {
+                                    setCompletedIds(
+                                      completedIds.filter((id) => id !== "scout_0_info")
+                                    );
+                                  }
+                                }}
+                                placeholder="Scout Full Name *"
+                                className="flex-1 min-w-[180px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none"
+                              />
+                              <input
+                                type="email"
+                                value={scoutEmail}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setScoutEmail(val);
+                                  if (!val.trim() && completedIds.includes("scout_0_info")) {
+                                    setCompletedIds(
+                                      completedIds.filter((id) => id !== "scout_0_info")
+                                    );
+                                  }
+                                }}
+                                placeholder="Scout Email *"
+                                className="flex-1 min-w-[200px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none"
+                              />
+                              <button
+                                type="button"
+                                disabled={saving || !scoutName.trim() || !scoutEmail.trim()}
+                                onClick={() =>
+                                  saveProgress(completedIds, driveLink, scoutName, scoutEmail)
+                                }
+                                className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+                              >
+                                Save Scout Info
+                              </button>
+                            </div>
                           )}
                           {st.id === "drive_1_setup" && (
                             <div
