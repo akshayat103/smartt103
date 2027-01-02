@@ -809,7 +809,8 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                 });
               }
             } else {
-              if (members.length > 0 && pTotalSpent <= 0) {
+              const hasFood = pMenuItems.length > 0 || pIngAssignments.length > 0;
+              if (hasFood && members.length > 0 && pTotalSpent <= 0) {
                 patrolWarnings.push({ label: "Expenses not added", variant: "red" });
               }
               if (pTotalPairs > 0 && pCompletedPairs < pTotalPairs) {
