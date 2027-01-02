@@ -27,6 +27,8 @@ export async function GET() {
     driveLink?: string;
     scoutName?: string;
     scoutEmail?: string;
+    adultBsaId?: string;
+    scoutBsaId?: string;
     updatedAt?: string;
   };
 
@@ -39,6 +41,8 @@ export async function GET() {
     driveLink: string;
     scoutName: string;
     scoutEmail: string;
+    adultBsaId: string;
+    scoutBsaId: string;
     updatedAt: string | null;
   }> = [];
 
@@ -66,6 +70,8 @@ export async function GET() {
           driveLink?: string;
           scoutName?: string;
           scoutEmail?: string;
+          adultBsaId?: string;
+          scoutBsaId?: string;
           updatedAt?: string;
         };
         return {
@@ -77,6 +83,8 @@ export async function GET() {
           driveLink: typeof uProg.driveLink === "string" ? uProg.driveLink : "",
           scoutName: typeof uProg.scoutName === "string" ? uProg.scoutName : "",
           scoutEmail: typeof uProg.scoutEmail === "string" ? uProg.scoutEmail : "",
+          adultBsaId: typeof uProg.adultBsaId === "string" ? uProg.adultBsaId : "",
+          scoutBsaId: typeof uProg.scoutBsaId === "string" ? uProg.scoutBsaId : "",
           updatedAt: uProg.updatedAt ?? null,
         };
       });
@@ -88,6 +96,8 @@ export async function GET() {
     driveLink: typeof progress.driveLink === "string" ? progress.driveLink : "",
     scoutName: typeof progress.scoutName === "string" ? progress.scoutName : "",
     scoutEmail: typeof progress.scoutEmail === "string" ? progress.scoutEmail : "",
+    adultBsaId: typeof progress.adultBsaId === "string" ? progress.adultBsaId : "",
+    scoutBsaId: typeof progress.scoutBsaId === "string" ? progress.scoutBsaId : "",
     updatedAt: progress.updatedAt ?? null,
     canReviewNewHires,
     isFreshmanView,
@@ -117,6 +127,8 @@ export async function PATCH(request: Request) {
     driveLink?: string;
     scoutName?: string;
     scoutEmail?: string;
+    adultBsaId?: string;
+    scoutBsaId?: string;
   };
   const driveLink =
     typeof body.driveLink === "string"
@@ -136,6 +148,18 @@ export async function PATCH(request: Request) {
       : typeof prevProg.scoutEmail === "string"
         ? prevProg.scoutEmail
         : "";
+  const adultBsaId =
+    typeof body.adultBsaId === "string"
+      ? body.adultBsaId.trim()
+      : typeof prevProg.adultBsaId === "string"
+        ? prevProg.adultBsaId
+        : "";
+  const scoutBsaId =
+    typeof body.scoutBsaId === "string"
+      ? body.scoutBsaId.trim()
+      : typeof prevProg.scoutBsaId === "string"
+        ? prevProg.scoutBsaId
+        : "";
 
   if (completedIds.includes("drive_1_setup") && !driveLink) {
     return NextResponse.json(
@@ -151,6 +175,20 @@ export async function PATCH(request: Request) {
     );
   }
 
+  if (completedIds.includes("adult_3_application") && !adultBsaId) {
+    return NextResponse.json(
+      { error: "Please enter the Adult BSA ID before saving this completed step." },
+      { status: 400 }
+    );
+  }
+
+  if (completedIds.includes("scout_2_application") && !scoutBsaId) {
+    return NextResponse.json(
+      { error: "Please enter the Scout BSA ID before saving this completed step." },
+      { status: 400 }
+    );
+  }
+
   const updatedAt = new Date().toISOString();
 
   const nextPrefs = {
@@ -160,6 +198,8 @@ export async function PATCH(request: Request) {
       driveLink,
       scoutName,
       scoutEmail,
+      adultBsaId,
+      scoutBsaId,
       updatedAt,
     },
   };
@@ -173,5 +213,13 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  return NextResponse.json({ completedIds, driveLink, scoutName, scoutEmail, updatedAt });
+  return NextResponse.json({
+    completedIds,
+    driveLink,
+    scoutName,
+    scoutEmail,
+    adultBsaId,
+    scoutBsaId,
+    updatedAt,
+  });
 }

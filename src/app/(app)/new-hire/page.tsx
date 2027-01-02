@@ -27,6 +27,8 @@ interface NewHireProgressRow {
   driveLink?: string;
   scoutName?: string;
   scoutEmail?: string;
+  adultBsaId?: string;
+  scoutBsaId?: string;
   updatedAt: string | null;
 }
 
@@ -37,6 +39,8 @@ export default function NewHirePage() {
   const [driveLink, setDriveLink] = useState("");
   const [scoutName, setScoutName] = useState("");
   const [scoutEmail, setScoutEmail] = useState("");
+  const [adultBsaId, setAdultBsaId] = useState("");
+  const [scoutBsaId, setScoutBsaId] = useState("");
   const [canReviewNewHires, setCanReviewNewHires] = useState(false);
   const [newHires, setNewHires] = useState<NewHireProgressRow[]>([]);
   const [selectedHireId, setSelectedHireId] = useState<string | null>(null);
@@ -58,6 +62,8 @@ export default function NewHirePage() {
       setDriveLink(typeof data.driveLink === "string" ? data.driveLink : "");
       setScoutName(typeof data.scoutName === "string" ? data.scoutName : "");
       setScoutEmail(typeof data.scoutEmail === "string" ? data.scoutEmail : "");
+      setAdultBsaId(typeof data.adultBsaId === "string" ? data.adultBsaId : "");
+      setScoutBsaId(typeof data.scoutBsaId === "string" ? data.scoutBsaId : "");
       setCanReviewNewHires(Boolean(data.canReviewNewHires));
       const list: NewHireProgressRow[] = data.newHires ?? [];
       setNewHires(list);
@@ -80,7 +86,9 @@ export default function NewHirePage() {
     nextCompletedIds: string[],
     nextDriveLink: string,
     nextScoutName = scoutName,
-    nextScoutEmail = scoutEmail
+    nextScoutEmail = scoutEmail,
+    nextAdultBsaId = adultBsaId,
+    nextScoutBsaId = scoutBsaId
   ) {
     setSaving(true);
     setError(null);
@@ -93,6 +101,8 @@ export default function NewHirePage() {
         driveLink: nextDriveLink,
         scoutName: nextScoutName,
         scoutEmail: nextScoutEmail,
+        adultBsaId: nextAdultBsaId,
+        scoutBsaId: nextScoutBsaId,
       }),
     });
     const data = await res.json().catch(() => ({}));
@@ -121,7 +131,20 @@ export default function NewHirePage() {
       ? [...completedIds, stepId]
       : completedIds.filter((id) => id !== stepId);
     setCompletedIds(next);
-    await saveProgress(next, driveLink, scoutName, scoutEmail);
+
+    // For BSA ID steps, checking reveals the BSA ID field; only persist once BSA ID is entered
+    if (stepId === "adult_3_application" && isChecking && !adultBsaId.trim()) {
+      setError("Please enter the Adult BSA ID below and click Save BSA ID.");
+      setNotice(null);
+      return;
+    }
+    if (stepId === "scout_2_application" && isChecking && !scoutBsaId.trim()) {
+      setError("Please enter the Scout BSA ID below and click Save BSA ID.");
+      setNotice(null);
+      return;
+    }
+
+    await saveProgress(next, driveLink, scoutName, scoutEmail, adultBsaId, scoutBsaId);
   }
 
   if (loading) {
@@ -250,6 +273,20 @@ export default function NewHirePage() {
                         <p className="mt-1 text-xs text-slate-700">
                           <strong>Scout:</strong> {selectedHire.scoutName || "—"}
                           {selectedHire.scoutEmail ? ` (${selectedHire.scoutEmail})` : ""}
+                        </p>
+                      )}
+                      {(selectedHire.adultBsaId || selectedHire.scoutBsaId) && (
+                        <p className="mt-0.5 text-xs text-slate-700">
+                          {selectedHire.adultBsaId && (
+                            <span className="mr-3">
+                              <strong>Adult BSA ID:</strong> {selectedHire.adultBsaId}
+                            </span>
+                          )}
+                          {selectedHire.scoutBsaId && (
+                            <span>
+                              <strong>Scout BSA ID:</strong> {selectedHire.scoutBsaId}
+                            </span>
+                          )}
                         </p>
                       )}
                       {selectedHire.driveLink && (
@@ -517,6 +554,56 @@ export default function NewHirePage() {
                               </button>
                             </div>
                           )}
+                          {(st.id === "adult_3_application" || st.id === "scout_2_application") &&
+                            checked && (
+                              <div
+                                className="mt-2 flex flex-wrap items-center gap-2"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <input
+                                  type="text"
+                                  value={
+                                    st.id === "adult_3_application" ? adultBsaId : scoutBsaId
+                                  }
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    if (st.id === "adult_3_application") {
+                                      setAdultBsaId(val);
+                                    } else {
+                                      setScoutBsaId(val);
+                                    }
+                                  }}
+                                  placeholder={
+                                    st.id === "adult_3_application"
+                                      ? "Enter Adult BSA ID *"
+                                      : "Enter Scout BSA ID *"
+                                  }
+                                  className="flex-1 min-w-[200px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={
+                                    saving ||
+                                    !(st.id === "adult_3_application"
+                                      ? adultBsaId.trim()
+                                      : scoutBsaId.trim())
+                                  }
+                                  onClick={() =>
+                                    saveProgress(
+                                      completedIds,
+                                      driveLink,
+                                      scoutName,
+                                      scoutEmail,
+                                      adultBsaId,
+                                      scoutBsaId
+                                    )
+                                  }
+                                  className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+                                >
+                                  Save BSA ID
+                                </button>
+                              </div>
+                            )}
                           {st.id === "drive_1_setup" && (
                             <div
                               className="mt-2 flex flex-wrap items-center gap-2"
