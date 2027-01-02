@@ -239,7 +239,7 @@ export default function OutingDetailPage() {
     if (scoutOnly) {
       setActiveTab((prev) => (prev === "equipment" || prev === "participants" ? "patrols" : prev));
     }
-    const canReq = hasPermission(userRoles, "borrowing.request");
+    const canReq = hasPermission(userRoles, "borrowing.request") || Boolean(rsvpRes.canManageRsvp);
     setCanRequestGear(canReq);
     setCanCreateChecklist(
       Boolean(rsvpRes.canManageRsvp) ||

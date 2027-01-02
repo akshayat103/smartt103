@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { requireApiAuth } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { borrowingRequestSchema } from "@/lib/validation";
-import { hasAnyRole, LEADERSHIP_ROLES } from "@/lib/rbac";
+import { hasAnyRole, hasPermission, LEADERSHIP_ROLES } from "@/lib/rbac";
+import { isUserOutingSpl, parseOutingMeta } from "@/lib/outing-rsvp";
 import { createNotification, recordAuditLog } from "@/lib/audit";
 
 export async function GET() {
@@ -43,7 +44,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const auth = await requireApiAuth({ permission: "borrowing.request" });
+  const auth = await requireApiAuth();
   if (auth.error) return auth.error;
 
   const body = await request.json();
@@ -56,14 +57,39 @@ export async function POST(request: Request) {
   }
 
   const input = parsed.data;
+  const admin = createAdminClient();
+
+  if (!hasPermission(auth.ctx.roles, "borrowing.request")) {
+    const rawPurpose = (input.purpose ?? "").trim();
+    const outingName = rawPurpose.startsWith("Outing:")
+      ? rawPurpose.slice("Outing:".length).trim()
+      : rawPurpose;
+    let isSplForOuting = false;
+    if (outingName) {
+      const { data: outingRow } = await admin
+        .from("outings")
+        .select("notes")
+        .ilike("name", outingName)
+        .limit(1)
+        .maybeSingle();
+      if (outingRow) {
+        const meta = parseOutingMeta(outingRow.notes);
+        isSplForOuting = isUserOutingSpl(meta, auth.ctx.user);
+      }
+    }
+    if (!isSplForOuting) {
+      return NextResponse.json(
+        { error: "Forbidden: missing permission borrowing.request" },
+        { status: 403 }
+      );
+    }
+  }
   if (input.expected_return_date < input.checkout_date) {
     return NextResponse.json(
       { error: "Expected return date must be on or after checkout date" },
       { status: 400 }
     );
   }
-
-  const admin = createAdminClient();
 
   const { data: targetItem } = await admin
     .from("inventory_items")

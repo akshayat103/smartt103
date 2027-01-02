@@ -48,7 +48,37 @@ export async function GET(
     "quartermaster",
     "scout_leader",
   ]);
-  const isSpl = isUserOutingSpl(meta, auth.ctx.user);
+  const isSplByMeta = isUserOutingSpl(meta, auth.ctx.user);
+  let isSpl = isSplByMeta;
+  if (!isSpl && (!auth.ctx.user.view_as_role || auth.ctx.user.view_as_role === "scout_leader")) {
+    const splNames = parseScoutLeaderNames(meta.details?.scoutLeader);
+    if (splNames.length > 0 && auth.ctx.user.email) {
+      const { data: splRows } = await admin
+        .from("outing_participants")
+        .select("participant_name, role, user:users!outing_participants_user_id_fkey(email)")
+        .eq("outing_id", outingId)
+        .eq("participant_type", "scout")
+        .eq("rsvp_status", "confirmed");
+      const normUserEmail = auth.ctx.user.email.trim().toLowerCase();
+      isSpl = (splRows ?? []).some((sp) => {
+        if (!splNames.includes((sp.participant_name ?? "").trim().toLowerCase())) {
+          return false;
+        }
+        let scoutEmail = "";
+        if (sp.role && String(sp.role).startsWith("{")) {
+          try {
+            const parsed = JSON.parse(String(sp.role)) as { answers?: Record<string, string> };
+            scoutEmail = (parsed.answers?.scout_email ?? "").trim().toLowerCase();
+          } catch {
+            // ignore
+          }
+        }
+        const uObj = sp.user as unknown as { email?: string } | null;
+        const rowEmail = scoutEmail || (uObj?.email ?? "").trim().toLowerCase();
+        return rowEmail === normUserEmail;
+      });
+    }
+  }
   const canEditPatrols = canEditByRole || isSpl;
 
   const { data: participants } = await admin
@@ -167,7 +197,36 @@ export async function PATCH(
     "scoutmaster",
     "scout_leader",
   ]);
-  const isSpl = isUserOutingSpl(meta, auth.ctx.user);
+  let isSpl = isUserOutingSpl(meta, auth.ctx.user);
+  if (!isSpl && (!auth.ctx.user.view_as_role || auth.ctx.user.view_as_role === "scout_leader")) {
+    const splNames = parseScoutLeaderNames(meta.details?.scoutLeader);
+    if (splNames.length > 0 && auth.ctx.user.email) {
+      const { data: splRows } = await admin
+        .from("outing_participants")
+        .select("participant_name, role, user:users!outing_participants_user_id_fkey(email)")
+        .eq("outing_id", outingId)
+        .eq("participant_type", "scout")
+        .eq("rsvp_status", "confirmed");
+      const normUserEmail = auth.ctx.user.email.trim().toLowerCase();
+      isSpl = (splRows ?? []).some((sp) => {
+        if (!splNames.includes((sp.participant_name ?? "").trim().toLowerCase())) {
+          return false;
+        }
+        let scoutEmail = "";
+        if (sp.role && String(sp.role).startsWith("{")) {
+          try {
+            const parsed = JSON.parse(String(sp.role)) as { answers?: Record<string, string> };
+            scoutEmail = (parsed.answers?.scout_email ?? "").trim().toLowerCase();
+          } catch {
+            // ignore
+          }
+        }
+        const uObj = sp.user as unknown as { email?: string } | null;
+        const rowEmail = scoutEmail || (uObj?.email ?? "").trim().toLowerCase();
+        return rowEmail === normUserEmail;
+      });
+    }
+  }
   if (!canEditByRole && !isSpl) {
     return NextResponse.json(
       {
