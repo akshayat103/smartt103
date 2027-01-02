@@ -35,7 +35,12 @@ export async function GET(
   }
 
   const meta = parseOutingMeta(outing.notes);
-  const canEditByRole = hasAnyRole(auth.ctx.roles, ["scout_leader"]);
+  const canEditByRole = hasAnyRole(auth.ctx.roles, [
+    "super_admin",
+    "troop_admin",
+    "scoutmaster",
+    "scout_leader",
+  ]);
   const canViewLeadershipInterest = hasAnyRole(auth.ctx.roles, [
     "super_admin",
     "troop_admin",
@@ -156,11 +161,19 @@ export async function PATCH(
   }
 
   const meta = parseOutingMeta(outing.notes);
-  const canEditByRole = hasAnyRole(auth.ctx.roles, ["scout_leader"]);
+  const canEditByRole = hasAnyRole(auth.ctx.roles, [
+    "super_admin",
+    "troop_admin",
+    "scoutmaster",
+    "scout_leader",
+  ]);
   const isSpl = isUserOutingSpl(meta, auth.ctx.user);
   if (!canEditByRole && !isSpl) {
     return NextResponse.json(
-      { error: "Forbidden: only the Scout Leader or assigned SPL can edit patrol assignments" },
+      {
+        error:
+          "Forbidden: only Scout Leader, assigned SPL, Scoutmaster, Troop Admin, or Super Admin can edit patrol assignments",
+      },
       { status: 403 }
     );
   }
