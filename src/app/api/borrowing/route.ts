@@ -3,7 +3,7 @@ import { requireApiAuth } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { borrowingRequestSchema } from "@/lib/validation";
 import { hasAnyRole, hasPermission, LEADERSHIP_ROLES } from "@/lib/rbac";
-import { isUserOutingSpl, parseOutingMeta } from "@/lib/outing-rsvp";
+import { isUserOutingSpl, parseOutingMeta, parseScoutLeaderNames } from "@/lib/outing-rsvp";
 import { createNotification, recordAuditLog } from "@/lib/audit";
 
 export async function GET() {
@@ -68,13 +68,42 @@ export async function POST(request: Request) {
     if (outingName) {
       const { data: outingRow } = await admin
         .from("outings")
-        .select("notes")
+        .select("id, notes")
         .ilike("name", outingName)
         .limit(1)
         .maybeSingle();
       if (outingRow) {
         const meta = parseOutingMeta(outingRow.notes);
         isSplForOuting = isUserOutingSpl(meta, auth.ctx.user);
+        if (!isSplForOuting && auth.ctx.user.email) {
+          const splNames = parseScoutLeaderNames(meta.details?.scoutLeader);
+          if (splNames.length > 0) {
+            const { data: splRows } = await admin
+              .from("outing_participants")
+              .select("participant_name, role, user:users!outing_participants_user_id_fkey(email)")
+              .eq("outing_id", outingRow.id)
+              .eq("participant_type", "scout")
+              .eq("rsvp_status", "confirmed");
+            const normUserEmail = auth.ctx.user.email.trim().toLowerCase();
+            isSplForOuting = (splRows ?? []).some((sp) => {
+              if (!splNames.includes((sp.participant_name ?? "").trim().toLowerCase())) {
+                return false;
+              }
+              let scoutEmail = "";
+              if (sp.role && String(sp.role).startsWith("{")) {
+                try {
+                  const parsed = JSON.parse(String(sp.role)) as { answers?: Record<string, string> };
+                  scoutEmail = (parsed.answers?.scout_email ?? "").trim().toLowerCase();
+                } catch {
+                  // ignore
+                }
+              }
+              const uObj = sp.user as unknown as { email?: string } | null;
+              const rowEmail = scoutEmail || (uObj?.email ?? "").trim().toLowerCase();
+              return rowEmail === normUserEmail;
+            });
+          }
+        }
       }
     }
     if (!isSplForOuting) {

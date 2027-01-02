@@ -3,6 +3,7 @@ import { requireApiAuth } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ADMIN_ROLES, COMMITTEE_AND_UP, hasAnyRole } from "@/lib/rbac";
 import {
+  isUserOutingSpl,
   parseOutingMeta,
   parseScoutLeaderNames,
   serializeOutingMeta,
@@ -124,13 +125,38 @@ export async function PATCH(
   }
 
   const meta = parseOutingMeta(existing.notes);
-  const emailMatch = (meta.splEmails ?? []).some(
-    (e) => e.trim().toLowerCase() === auth.ctx.user.email.trim().toLowerCase()
-  );
+  let isSpl = isUserOutingSpl(meta, auth.ctx.user);
+  if (!isSpl && (!auth.ctx.user.view_as_role || auth.ctx.user.view_as_role === "scout_leader")) {
+    const splNames = parseScoutLeaderNames(meta.details?.scoutLeader);
+    if (splNames.length > 0 && auth.ctx.user.email) {
+      const { data: splRows } = await admin
+        .from("outing_participants")
+        .select("participant_name, role, user:users!outing_participants_user_id_fkey(email)")
+        .eq("outing_id", id)
+        .eq("participant_type", "scout")
+        .eq("rsvp_status", "confirmed");
+      const normUserEmail = auth.ctx.user.email.trim().toLowerCase();
+      isSpl = (splRows ?? []).some((sp) => {
+        if (!splNames.includes((sp.participant_name ?? "").trim().toLowerCase())) {
+          return false;
+        }
+        let scoutEmail = "";
+        if (sp.role && String(sp.role).startsWith("{")) {
+          try {
+            const parsed = JSON.parse(String(sp.role)) as { answers?: Record<string, string> };
+            scoutEmail = (parsed.answers?.scout_email ?? "").trim().toLowerCase();
+          } catch {
+            // ignore
+          }
+        }
+        const uObj = sp.user as unknown as { email?: string } | null;
+        const rowEmail = scoutEmail || (uObj?.email ?? "").trim().toLowerCase();
+        return rowEmail === normUserEmail;
+      });
+    }
+  }
   const canEdit =
-    hasAnyRole(auth.ctx.roles, [...COMMITTEE_AND_UP, "scout_leader"]) ||
-    meta.splUserIds.includes(auth.ctx.user.id) ||
-    emailMatch;
+    hasAnyRole(auth.ctx.roles, [...COMMITTEE_AND_UP, "scout_leader"]) || isSpl;
   if (!canEdit) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
