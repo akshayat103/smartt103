@@ -195,13 +195,6 @@ export const DEFAULT_RSVP_FIELDS: RsvpField[] = [
     placeholder: "scout@example.com",
   },
   {
-    id: "parents_email",
-    label: "Parents Email",
-    type: "email",
-    required: true,
-    placeholder: "parent@example.com",
-  },
-  {
     id: "scout_name",
     label: "Scout Name",
     type: "text",
@@ -213,15 +206,22 @@ export const DEFAULT_RSVP_FIELDS: RsvpField[] = [
     label: "Does the scout have any dietary restrictions? (Please say no if none)",
     type: "text",
     required: true,
-    placeholder: "No / list restrictions",
+    placeholder: "No",
   },
   {
     id: "sec_transportation",
-    label: "Transportation",
+    label: "Adult Participation & Transportation",
     type: "section",
     required: false,
     helperText:
       "'Drive to' will involve drive to Campsite\n'Drive from' will involve drive from Campsite to Warm Springs Elementary School",
+  },
+  {
+    id: "parents_email",
+    label: "Parents Email",
+    type: "email",
+    required: true,
+    placeholder: "parent@example.com",
   },
   {
     id: "adult_name",
@@ -562,11 +562,33 @@ export function parseOutingMeta(rawNotes?: string | null): OutingMeta {
       "Life",
       "Eagle",
     ];
-    let normalizedFields = rawFields.map((f) =>
-      f.id === "scout_rank" || f.label.toLowerCase() === "scout rank"
-        ? { ...f, options: RANK_OPTIONS }
-        : f
+    let normalizedFields = rawFields.map((f) => {
+      if (f.id === "scout_rank" || f.label.toLowerCase() === "scout rank") {
+        return { ...f, options: RANK_OPTIONS };
+      }
+      if (f.id === "sec_transportation" || f.label.trim().toLowerCase() === "transportation") {
+        return { ...f, label: "Adult Participation & Transportation" };
+      }
+      return f;
+    });
+    // Ensure parents_email sits inside the Adult Participation & Transportation section
+    const parentEmailIdx = normalizedFields.findIndex(
+      (f) => f.id === "parents_email" || f.label.trim().toLowerCase() === "parents email"
     );
+    const transIdx = normalizedFields.findIndex(
+      (f) =>
+        f.id === "sec_transportation" ||
+        f.label.trim().toLowerCase() === "adult participation & transportation"
+    );
+    if (parentEmailIdx >= 0 && transIdx >= 0 && parentEmailIdx < transIdx) {
+      const [parentEmailField] = normalizedFields.splice(parentEmailIdx, 1);
+      const newTransIdx = normalizedFields.findIndex(
+        (f) =>
+          f.id === "sec_transportation" ||
+          f.label.trim().toLowerCase() === "adult participation & transportation"
+      );
+      normalizedFields.splice(newTransIdx + 1, 0, parentEmailField);
+    }
     const hasRankField = normalizedFields.some(
       (f) => f.id === "scout_rank" || f.label.toLowerCase() === "scout rank"
     );

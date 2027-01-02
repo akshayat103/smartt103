@@ -129,7 +129,14 @@ export function OutingRsvpPanel({
         setRsvpStatus(
           first.rsvp_status === "declined" ? "declined" : "confirmed"
         );
-        setAnswers(parseAnswers(first.role));
+        const parsed = parseAnswers(first.role);
+        if (!parsed.dietary_restrictions) parsed.dietary_restrictions = "No";
+        setAnswers(parsed);
+      } else if (mine.length === 0) {
+        setAnswers((prev) => ({
+          dietary_restrictions: "No",
+          ...prev,
+        }));
       }
     }
     setLoading(false);
@@ -525,7 +532,9 @@ export function OutingRsvpPanel({
       return null;
     }
 
-    function handleNext() {
+    function handleNext(e: React.MouseEvent<HTMLButtonElement>) {
+      e.preventDefault();
+      e.stopPropagation();
       const errMsg = validatePage(activePageFinal.fields);
       if (errMsg) {
         setError(errMsg);
@@ -580,7 +589,9 @@ export function OutingRsvpPanel({
                     <span>
                       Scout #{idx + 1}: {row.participant_name}
                     </span>
-                    <Badge variant="green">Saved</Badge>
+                    <Badge variant={row.rsvp_status === "declined" ? "red" : "green"}>
+                      {row.rsvp_status === "declined" ? "Backed-off" : "Saved"}
+                    </Badge>
                   </button>
                 );
               })}
@@ -729,13 +740,14 @@ export function OutingRsvpPanel({
                 }}
                 className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 hover:bg-rose-100"
               >
-                Cancel Registration
+                Back Off Registration
               </button>
             )}
           </div>
 
           {!isLastStepFinal ? (
             <button
+              key="rsvp-next-btn"
               type="button"
               onClick={handleNext}
               className="rounded-lg bg-emerald-700 px-5 py-2 text-sm font-medium text-white hover:bg-emerald-800"
@@ -744,11 +756,16 @@ export function OutingRsvpPanel({
             </button>
           ) : !pastDeadline ? (
             <button
+              key="rsvp-submit-btn"
               type="submit"
               disabled={submitting}
               className="rounded-lg bg-emerald-700 px-5 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
             >
-              {submitting ? "Saving..." : "Submit RSVP"}
+              {submitting
+                ? "Saving..."
+                : rsvpStatus === "declined"
+                  ? "Re-submit Registration"
+                  : "Submit RSVP"}
             </button>
           ) : null}
         </div>

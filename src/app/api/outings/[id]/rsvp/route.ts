@@ -279,6 +279,22 @@ export async function POST(
     if (cancelErr) {
       return NextResponse.json({ error: cancelErr.message }, { status: 500 });
     }
+    // If this scout had a linked attending adult row and no other confirmed scout from this user has them attending, mark that adult row declined too
+    const { data: stillConfirmed } = await admin
+      .from("outing_participants")
+      .select("id")
+      .eq("outing_id", outingId)
+      .eq("user_id", auth.ctx.user.id)
+      .eq("participant_type", "scout")
+      .eq("rsvp_status", "confirmed");
+    if (!stillConfirmed || stillConfirmed.length === 0) {
+      await admin
+        .from("outing_participants")
+        .update({ rsvp_status: "declined" })
+        .eq("outing_id", outingId)
+        .eq("user_id", auth.ctx.user.id)
+        .eq("participant_type", "adult");
+    }
     return NextResponse.json({ response: cancelled });
   }
 

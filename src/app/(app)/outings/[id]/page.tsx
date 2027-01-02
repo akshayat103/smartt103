@@ -893,7 +893,17 @@ export default function OutingDetailPage() {
           const confirmed = (outing.participants ?? []).filter(
             (p) => p.rsvp_status === "confirmed"
           );
-          const scoutRows = confirmed.filter((p) => p.participant_type === "scout");
+          const scoutRows = (outing.participants ?? []).filter(
+            (p) =>
+              p.participant_type === "scout" &&
+              (p.rsvp_status === "confirmed" || p.rsvp_status === "declined")
+          );
+          const confirmedScoutCount = scoutRows.filter(
+            (p) => p.rsvp_status === "confirmed"
+          ).length;
+          const backedOffScoutCount = scoutRows.filter(
+            (p) => p.rsvp_status === "declined"
+          ).length;
 
           // Participating Adults: explicit adult RSVPs + parents who chose "Drive and attend" or "Cannot drive, but will attend"
           const explicitAdults = confirmed.filter((p) => p.participant_type === "adult");
@@ -951,7 +961,8 @@ export default function OutingDetailPage() {
               <section className="rounded-xl border border-slate-200 bg-white shadow-xs overflow-hidden">
                 <div className="border-b border-slate-200 px-5 py-3.5 flex items-center justify-between">
                   <h3 className="font-semibold text-slate-900">
-                    Participating Scouts ({scoutRows.length})
+                    Participating Scouts ({confirmedScoutCount} confirmed
+                    {backedOffScoutCount > 0 ? `, ${backedOffScoutCount} backed-off` : ""})
                   </h3>
                 </div>
                 <div className="overflow-x-auto">
@@ -961,6 +972,7 @@ export default function OutingDetailPage() {
                         <th className="px-4 py-3">Scout Name</th>
                         {!isScoutOnly && (
                           <>
+                            <th className="px-4 py-3">Status</th>
                             <th className="px-4 py-3">Email</th>
                             <th className="px-4 py-3">Patrol</th>
                             <th className="px-4 py-3">Leadership Role</th>
@@ -974,8 +986,8 @@ export default function OutingDetailPage() {
                     <tbody className="divide-y divide-slate-100">
                       {scoutRows.length === 0 ? (
                         <tr>
-                          <td colSpan={isScoutOnly ? 1 : 7} className="px-4 py-6 text-center text-slate-500">
-                            No confirmed Scouts yet.
+                          <td colSpan={isScoutOnly ? 1 : 8} className="px-4 py-6 text-center text-slate-500">
+                            No Scouts registered yet.
                           </td>
                         </tr>
                       ) : (
@@ -1012,6 +1024,13 @@ export default function OutingDetailPage() {
                               </td>
                               {!isScoutOnly && (
                                 <>
+                                  <td className="px-4 py-3 text-xs">
+                                    <Badge
+                                      variant={s.rsvp_status === "confirmed" ? "green" : "red"}
+                                    >
+                                      {s.rsvp_status === "confirmed" ? "Confirmed" : "Backed-off"}
+                                    </Badge>
+                                  </td>
                                   <td className="px-4 py-3 text-xs text-slate-600">
                                     {ans.scout_email || s.user?.email || "—"}
                                   </td>
