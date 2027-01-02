@@ -854,40 +854,44 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                       </Badge>
                     ))}
                   </div>
-                  <Badge variant="slate">{members.length} Scouts</Badge>
+                  <Badge variant="slate">
+                    {members.length} {isAdultsPatrol ? "Adults" : "Scouts"}
+                  </Badge>
                 </div>
 
-                {/* PL Selection / Display */}
-                <div className="rounded-lg bg-slate-50 p-3 text-xs">
-                  <div>
-                    <span className="flex items-center gap-1 font-semibold text-slate-600">
-                      <Shield className="h-3 w-3 text-emerald-700" /> Patrol Leader (PL)
-                    </span>
-                    {canEdit ? (
-                      <select
-                        value={p.patrolLeaderId ?? ""}
-                        onChange={(e) =>
-                          updatePatrol(p.id, {
-                            patrolLeaderId: e.target.value || null,
-                          })
-                        }
-                        className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs"
-                      >
-                        <option value="">Select PL...</option>
-                        {members.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.name}
-                            {m.scout_rank ? ` (${m.scout_rank})` : ""}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <p className="mt-0.5 font-medium text-slate-900">
-                        {plName || "TBD"}
-                      </p>
-                    )}
+                {/* PL Selection / Display (not shown for Adults patrol) */}
+                {!isAdultsPatrol && (
+                  <div className="rounded-lg bg-slate-50 p-3 text-xs">
+                    <div>
+                      <span className="flex items-center gap-1 font-semibold text-slate-600">
+                        <Shield className="h-3 w-3 text-emerald-700" /> Patrol Leader (PL)
+                      </span>
+                      {canEdit ? (
+                        <select
+                          value={p.patrolLeaderId ?? ""}
+                          onChange={(e) =>
+                            updatePatrol(p.id, {
+                              patrolLeaderId: e.target.value || null,
+                            })
+                          }
+                          className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+                        >
+                          <option value="">Select PL...</option>
+                          {members.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.name}
+                              {m.scout_rank ? ` (${m.scout_rank})` : ""}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <p className="mt-0.5 font-medium text-slate-900">
+                          {plName || "TBD"}
+                        </p>
+                      )}
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {/* Assigned Members */}
                 <div className="min-h-[60px] space-y-1.5">
