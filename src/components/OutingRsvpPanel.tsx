@@ -5,7 +5,6 @@ import {
   Plus,
   Trash2,
   CheckCircle2,
-  Users,
   ClipboardList,
   GripVertical,
   ArrowUp,
@@ -837,63 +836,6 @@ export function OutingRsvpPanel({
       {error && <div className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
       {notice && (
         <div className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>
-      )}
-
-      {/* Assign Senior Patrol Leaders (Admins / Scoutmaster only) */}
-      {isAdmin && (
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
-          <h3 className="font-semibold text-slate-900 flex items-center gap-2">
-            <Users className="h-4 w-4 text-emerald-700" />
-            Assigned Senior Patrol Leaders (SPLs)
-          </h3>
-          <p className="text-xs text-slate-500">
-            Pick an SPL from registered Scouts (or active troop members). Assigned SPLs can design the RSVP form, toggle it open/closed, and assign Scouts to patrols.
-          </p>
-          <div className="max-h-48 overflow-y-auto rounded-lg border border-slate-200 p-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {splCandidates.map((u) => {
-              const normEmail = u.email.trim().toLowerCase();
-              const checked =
-                splUserIds.includes(u.id) ||
-                (Boolean(normEmail) && splEmails.includes(normEmail));
-              return (
-                <label
-                  key={`${u.id}-${u.email}`}
-                  className="flex items-center gap-2 text-xs text-slate-800 cursor-pointer"
-                >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={(e) => {
-                      if (e.target.checked) {
-                        if (!u.isRegisteredScout && !splUserIds.includes(u.id)) {
-                          setSplUserIds([...splUserIds, u.id]);
-                        }
-                        if (normEmail && !splEmails.includes(normEmail)) {
-                          setSplEmails([...splEmails, normEmail]);
-                        }
-                      } else {
-                        setSplUserIds(splUserIds.filter((id) => id !== u.id));
-                        if (normEmail) {
-                          setSplEmails(splEmails.filter((em) => em !== normEmail));
-                        }
-                      }
-                    }}
-                  />
-                  <span className="font-medium">{u.full_name}</span>
-                  {u.isRegisteredScout && <Badge variant="green">Registered Scout</Badge>}
-                  <span className="text-slate-400 truncate">({u.email || "no email"})</span>
-                </label>
-              );
-            })}
-          </div>
-          <button
-            type="button"
-            onClick={() => saveManageSettings(rsvpForm, splUserIds, splEmails)}
-            className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-800"
-          >
-            Save Assigned SPLs
-          </button>
-        </section>
       )}
 
       {/* Kid-Friendly Visual Drag-and-Drop RSVP Form Designer */}

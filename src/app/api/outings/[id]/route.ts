@@ -2,7 +2,11 @@ import { NextResponse } from "next/server";
 import { requireApiAuth } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ADMIN_ROLES, COMMITTEE_AND_UP, hasAnyRole } from "@/lib/rbac";
-import { parseOutingMeta, serializeOutingMeta } from "@/lib/outing-rsvp";
+import {
+  parseOutingMeta,
+  parseScoutLeaderNames,
+  serializeOutingMeta,
+} from "@/lib/outing-rsvp";
 
 export async function GET(
   _req: Request,
@@ -174,7 +178,53 @@ export async function PATCH(
         body.details.permissionSlipDeadline ?? meta.details.permissionSlipDeadline ?? ""
       ),
       summary: String(body.details.summary ?? meta.details.summary ?? ""),
+      locationAddress: String(
+        body.details.locationAddress ?? meta.details.locationAddress ?? ""
+      ),
+      googleMapsUrl: String(
+        body.details.googleMapsUrl ?? meta.details.googleMapsUrl ?? ""
+      ),
     };
+
+    // Sync splUserIds & splEmails from the selected Scout Leader(s) in Edit Outing Details
+    const splNames = parseScoutLeaderNames(meta.details.scoutLeader);
+    if (splNames.length > 0) {
+      const { data: scoutParts } = await admin
+        .from("outing_participants")
+        .select("user_id, participant_name, role, user:users!outing_participants_user_id_fkey(email)")
+        .eq("outing_id", id)
+        .eq("participant_type", "scout")
+        .eq("rsvp_status", "confirmed");
+
+      const nextSplIds = new Set<string>();
+      const nextSplEmails = new Set<string>();
+      for (const sp of scoutParts ?? []) {
+        const pName = (sp.participant_name ?? "").trim().toLowerCase();
+        if (!splNames.includes(pName)) continue;
+        let scoutEmail = "";
+        if (sp.role && String(sp.role).startsWith("{")) {
+          try {
+            const parsed = JSON.parse(String(sp.role)) as { answers?: Record<string, string> };
+            scoutEmail = (parsed.answers?.scout_email ?? "").trim().toLowerCase();
+          } catch {
+            // ignore
+          }
+        }
+        const uObj = sp.user as unknown as { email?: string } | null;
+        const email = scoutEmail || (uObj?.email ?? "").trim().toLowerCase();
+        if (email) nextSplEmails.add(email);
+        // Only add user_id if the user's own email matches scoutEmail (avoid granting parent account SPL if sibling registered)
+        if (sp.user_id && (!scoutEmail || scoutEmail === (uObj?.email ?? "").trim().toLowerCase())) {
+          nextSplIds.add(sp.user_id);
+        }
+      }
+      meta.splUserIds = Array.from(nextSplIds);
+      meta.splEmails = Array.from(nextSplEmails);
+    } else {
+      meta.splUserIds = [];
+      meta.splEmails = [];
+    }
+
     metaChanged = true;
   }
 

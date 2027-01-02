@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireApiAuth } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ADMIN_ROLES, hasAnyRole } from "@/lib/rbac";
-import { parseOutingMeta, serializeOutingMeta } from "@/lib/outing-rsvp";
+import { isUserOutingSpl, parseOutingMeta, serializeOutingMeta } from "@/lib/outing-rsvp";
 import { recordAuditLog } from "@/lib/audit";
 
 function isPastDeadline(deadlineStr?: string | null): boolean {
@@ -21,6 +21,7 @@ async function getOutingAndPermissions(
   outingId: string,
   userId: string,
   userEmail: string,
+  userFullName: string,
   roles: string[],
   viewAsRole?: string | null
 ) {
@@ -39,13 +40,14 @@ async function getOutingAndPermissions(
     "scoutmaster",
   ]);
   const isScoutLeader = hasAnyRole(roles as never[], ["scout_leader"]);
-  const emailMatch = (meta.splEmails ?? []).some(
-    (e) => e.trim().toLowerCase() === userEmail.trim().toLowerCase()
-  );
-  const idMatch = meta.splUserIds.includes(userId);
   const isSpl =
     isScoutLeader ||
-    ((!viewAsRole || viewAsRole === "scout_leader") && (idMatch || emailMatch));
+    isUserOutingSpl(meta, {
+      id: userId,
+      email: userEmail,
+      full_name: userFullName,
+      view_as_role: viewAsRole,
+    });
   return { admin, outing, meta, isAdmin, isSpl };
 }
 
@@ -61,6 +63,7 @@ export async function GET(
     outingId,
     auth.ctx.user.id,
     auth.ctx.user.email,
+    auth.ctx.user.full_name,
     auth.ctx.roles,
     auth.ctx.user.view_as_role
   );
@@ -161,6 +164,7 @@ export async function PATCH(
     outingId,
     auth.ctx.user.id,
     auth.ctx.user.email,
+    auth.ctx.user.full_name,
     auth.ctx.roles,
     auth.ctx.user.view_as_role
   );
@@ -244,6 +248,7 @@ export async function POST(
     outingId,
     auth.ctx.user.id,
     auth.ctx.user.email,
+    auth.ctx.user.full_name,
     auth.ctx.roles,
     auth.ctx.user.view_as_role
   );
