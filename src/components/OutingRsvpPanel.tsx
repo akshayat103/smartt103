@@ -4,7 +4,6 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   Plus,
   Trash2,
-  Download,
   CheckCircle2,
   Users,
   ClipboardList,
@@ -12,7 +11,7 @@ import {
   ArrowUp,
   ArrowDown,
 } from "lucide-react";
-import { Badge, ConfirmModal, UserTag, type UserSummary } from "@/components/ui";
+import { Badge, ConfirmModal, type UserSummary } from "@/components/ui";
 import {
   DEFAULT_RSVP_FIELDS,
   RSVP_TEMPLATE_PACKS,
@@ -106,7 +105,7 @@ export function OutingRsvpPanel({
   const [pastDeadline, setPastDeadline] = useState(false);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (skipAutoSelect = false) => {
     setLoading(true);
     const res = await fetch(`/api/outings/${outingId}/rsvp`);
     const data = await res.json();
@@ -124,7 +123,7 @@ export function OutingRsvpPanel({
       const mine: RsvpResponseRow[] = data.myResponses ?? (data.myResponse ? [data.myResponse] : []);
       setMyResponses(mine);
 
-      if (mine.length > 0 && !editingResponseId) {
+      if (!skipAutoSelect && mine.length > 0 && !editingResponseId) {
         const first = mine[0];
         setEditingResponseId(first.id);
         setParticipantType(first.participant_type ?? "scout");
@@ -198,11 +197,34 @@ export function OutingRsvpPanel({
       setError(data.error || "Failed to submit RSVP");
       return;
     }
-    if (data.response?.id) {
-      setEditingResponseId(data.response.id);
+    const base = myResponses[0] ? parseAnswers(myResponses[0].role) : answers;
+    const sharedKeys = [
+      "parents_email",
+      "adult_name",
+      "adult_phone",
+      "attending_driving_choice",
+      "seat_belts",
+      "vehicle_make_model_year",
+      "emergency_contact_name",
+      "emergency_contact_number",
+      "medical_insurance_company",
+      "alternate_pickup",
+      "parent_signature_name",
+    ];
+    const prefilled: Record<string, string> = {
+      dietary_restrictions: "No",
+      ...(loggedInUserEmail ? { parents_email: loggedInUserEmail } : {}),
+    };
+    for (const k of sharedKeys) {
+      if (base[k]) prefilled[k] = base[k];
     }
-    setNotice("Your RSVP response has been saved!");
-    load();
+    setEditingResponseId(null);
+    setParticipantType("scout");
+    setRsvpStatus("confirmed");
+    setAnswers(prefilled);
+    setCurrentStep(0);
+    await load(true);
+    setNotice(`${derivedName} registered successfully! You can register another Scout below.`);
   }
 
   function startEditScout(row: RsvpResponseRow) {
@@ -801,15 +823,6 @@ export function OutingRsvpPanel({
     );
   }
 
-  const dataFields = rsvpForm.fields.filter((f) => f.type !== "section");
-  const confirmedScouts = responses.filter(
-    (r) => r.rsvp_status === "confirmed" && r.participant_type === "scout"
-  ).length;
-  const confirmedAdults = responses.filter(
-    (r) => r.rsvp_status === "confirmed" && r.participant_type === "adult"
-  ).length;
-  const declinedCount = responses.filter((r) => r.rsvp_status === "declined").length;
-
   return (
     <div className="space-y-6">
       {error && <div className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
@@ -1139,97 +1152,6 @@ export function OutingRsvpPanel({
         >
           Save RSVP Form
         </button>
-      </section>
-
-      {/* Tabular RSVP Responses */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="font-semibold text-slate-900">
-              RSVP Responses ({responses.length})
-            </h3>
-            <p className="text-xs text-slate-500">
-              {confirmedScouts} Scouts confirmed • {confirmedAdults} Adults confirmed •{" "}
-              {declinedCount} Declined
-            </p>
-          </div>
-          {responses.length > 0 && (
-            <button
-              type="button"
-              onClick={exportCsv}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-            >
-              <Download className="h-3.5 w-3.5" /> Export CSV
-            </button>
-          )}
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200 text-xs">
-            <thead className="bg-slate-50 text-left uppercase text-slate-500">
-              <tr>
-                <th className="px-3 py-2">Participant</th>
-                <th className="px-3 py-2">Type</th>
-                <th className="px-3 py-2">Status</th>
-                <th className="px-3 py-2">Submitted By</th>
-                {dataFields.map((f) => (
-                  <th key={f.id} className="px-3 py-2">
-                    {f.label}
-                  </th>
-                ))}
-                <th className="px-3 py-2">Submitted</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {responses.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={5 + dataFields.length}
-                    className="px-3 py-6 text-center text-slate-500"
-                  >
-                    No RSVP responses submitted yet.
-                  </td>
-                </tr>
-              ) : (
-                responses.map((r) => {
-                  const ans = parseAnswers(r.role);
-                  return (
-                    <tr key={r.id}>
-                      <td className="px-3 py-2.5 font-medium text-slate-900">
-                        {r.participant_name}
-                      </td>
-                      <td className="px-3 py-2.5 capitalize">{r.participant_type}</td>
-                      <td className="px-3 py-2.5">
-                        <Badge
-                          variant={
-                            r.rsvp_status === "confirmed"
-                              ? "green"
-                              : r.rsvp_status === "declined"
-                              ? "red"
-                              : "amber"
-                          }
-                        >
-                          {r.rsvp_status}
-                        </Badge>
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <UserTag user={r.user} fallback="Member" />
-                      </td>
-                      {dataFields.map((f) => (
-                        <td key={f.id} className="px-3 py-2.5 text-slate-600">
-                          {ans[f.id] || "—"}
-                        </td>
-                      ))}
-                      <td className="px-3 py-2.5 text-slate-400">
-                        {new Date(r.created_at).toLocaleDateString()}
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
       </section>
     </div>
   );

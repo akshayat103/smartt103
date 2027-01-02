@@ -546,14 +546,6 @@ export default function OutingsPage() {
                 />
               </div>
             </div>
-            <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
-              <input
-                type="checkbox"
-                checked={form.rsvp_enabled}
-                onChange={(e) => setForm({ ...form, rsvp_enabled: e.target.checked })}
-              />
-              Open RSVP Form for members immediately
-            </label>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
