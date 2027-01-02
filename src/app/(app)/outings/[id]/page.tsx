@@ -18,6 +18,7 @@ import {
   Unlock,
 } from "lucide-react";
 import { Badge } from "@/components/ui";
+import { EditOutingDetailsModal } from "@/components/EditOutingDetailsModal";
 import { OutingRsvpPanel } from "@/components/OutingRsvpPanel";
 import { OutingPatrolsPanel } from "@/components/OutingPatrolsPanel";
 import { LEADERSHIP_ROLES, hasAnyRole, hasPermission } from "@/lib/rbac";
@@ -1806,242 +1807,18 @@ export default function OutingDetailPage() {
         </>
       )}
 
-      {/* Edit Outing Details Modal */}
-      {showEditDetails && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <form
-            onSubmit={handleSaveDetails}
-            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl space-y-4"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-slate-900">Edit Outing Details</h3>
-              <button
-                type="button"
-                onClick={() => setShowEditDetails(false)}
-                className="text-sm text-slate-500"
-              >
-                Close
-              </button>
-            </div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-medium text-slate-700">Outing Name *</label>
-                <input
-                  required
-                  value={detailsForm.name}
-                  onChange={(e) => setDetailsForm({ ...detailsForm, name: e.target.value })}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">Scout Leader(s)</label>
-                {scoutLeaderOptions.length > 0 && (
-                  <select
-                    value=""
-                    onChange={(e) => {
-                      const picked = e.target.value;
-                      if (!picked) return;
-                      const current = detailsForm.scoutLeader
-                        .split(",")
-                        .map((s) => s.trim())
-                        .filter((s) => s && s.toLowerCase() !== "tbd");
-                      if (!current.includes(picked)) {
-                        setDetailsForm({
-                          ...detailsForm,
-                          scoutLeader: [...current, picked].join(", "),
-                        });
-                      }
-                    }}
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs text-slate-700"
-                  >
-                    <option value="">+ Pick from Registered Scouts...</option>
-                    {scoutLeaderOptions.map((name) => (
-                      <option key={name} value={name}>
-                        {name}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                <input
-                  placeholder="e.g. TBD or Alex Smith"
-                  value={detailsForm.scoutLeader}
-                  onChange={(e) =>
-                    setDetailsForm({ ...detailsForm, scoutLeader: e.target.value })
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">Adult Leader(s)</label>
-                {adultLeaderOptions.length > 0 && (
-                  <select
-                    value=""
-                    onChange={(e) => {
-                      const picked = e.target.value;
-                      if (!picked) return;
-                      const current = detailsForm.adultLeader
-                        .split(",")
-                        .map((s) => s.trim())
-                        .filter((s) => s && s.toLowerCase() !== "tbd");
-                      if (!current.includes(picked)) {
-                        setDetailsForm({
-                          ...detailsForm,
-                          adultLeader: [...current, picked].join(", "),
-                        });
-                      }
-                    }}
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs text-slate-700"
-                  >
-                    <option value="">+ Pick from Registered Adults / Leaders...</option>
-                    {adultLeaderOptions.map((name) => (
-                      <option key={name} value={name}>
-                        {name}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                <input
-                  placeholder="e.g. TBD or Ravi S."
-                  value={detailsForm.adultLeader}
-                  onChange={(e) =>
-                    setDetailsForm({ ...detailsForm, adultLeader: e.target.value })
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">Event Description</label>
-                <input
-                  placeholder="e.g. 12th Dec 2026 backpack hiking camping"
-                  value={detailsForm.eventLabel}
-                  onChange={(e) =>
-                    setDetailsForm({ ...detailsForm, eventLabel: e.target.value })
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">
-                  Deadline for Permission Slip
-                </label>
-                <input
-                  placeholder="e.g. 21st Nov 2026 @ 8PM"
-                  value={detailsForm.permissionSlipDeadline}
-                  onChange={(e) =>
-                    setDetailsForm({
-                      ...detailsForm,
-                      permissionSlipDeadline: e.target.value,
-                    })
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">Location</label>
-                <input
-                  placeholder="e.g. Point Reyes"
-                  value={detailsForm.location}
-                  onChange={(e) =>
-                    setDetailsForm({ ...detailsForm, location: e.target.value })
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">Location Address</label>
-                <input
-                  placeholder="e.g. 1 Bear Valley Rd, Point Reyes Station, CA"
-                  value={detailsForm.locationAddress}
-                  onChange={(e) =>
-                    setDetailsForm({ ...detailsForm, locationAddress: e.target.value })
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-medium text-slate-700">Google Maps Link</label>
-                <input
-                  type="url"
-                  placeholder="https://maps.google.com/..."
-                  value={detailsForm.googleMapsUrl}
-                  onChange={(e) =>
-                    setDetailsForm({ ...detailsForm, googleMapsUrl: e.target.value })
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">Status</label>
-                <select
-                  value={detailsForm.status}
-                  onChange={(e) => setDetailsForm({ ...detailsForm, status: e.target.value })}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                >
-                  <option value="planned">Planned</option>
-                  <option value="active">Active</option>
-                  <option value="completed">Completed</option>
-                  <option value="cancelled">Cancelled</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">Start Date *</label>
-                <input
-                  type="date"
-                  required
-                  value={detailsForm.start_date}
-                  onChange={(e) =>
-                    setDetailsForm({ ...detailsForm, start_date: e.target.value })
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">End Date *</label>
-                <input
-                  type="date"
-                  required
-                  value={detailsForm.end_date}
-                  onChange={(e) =>
-                    setDetailsForm({ ...detailsForm, end_date: e.target.value })
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-medium text-slate-700">
-                  Summary &amp; Camping Details
-                </label>
-                <textarea
-                  rows={6}
-                  placeholder="Distance, elevation gain, staging area, camping details..."
-                  value={detailsForm.summary}
-                  onChange={(e) =>
-                    setDetailsForm({ ...detailsForm, summary: e.target.value })
-                  }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-            </div>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowEditDetails(false)}
-                className="rounded-lg border border-slate-300 px-4 py-2 text-sm"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={savingDetails}
-                className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
-              >
-                {savingDetails ? "Saving..." : "Save Details"}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
+      <EditOutingDetailsModal
+        open={showEditDetails}
+        outingId={outingId}
+        initialForm={detailsForm}
+        scoutOptions={scoutLeaderOptions}
+        adultOptions={adultLeaderOptions}
+        onClose={() => setShowEditDetails(false)}
+        onSaved={() => {
+          setShowEditDetails(false);
+          load();
+        }}
+      />
       {showDeleteConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
           <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl space-y-4">

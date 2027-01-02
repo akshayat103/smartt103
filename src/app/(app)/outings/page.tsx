@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { Plus, Calendar, MapPin, Pencil, Archive, ArchiveRestore, ChevronDown, ChevronRight, Trash2, Lock, Unlock } from "lucide-react";
 import { Badge, EmptyState } from "@/components/ui";
+import { EditOutingDetailsModal } from "@/components/EditOutingDetailsModal";
 import BorrowingPage from "../borrowing/page";
 
 interface OutingRow {
@@ -572,128 +573,30 @@ export default function OutingsPage() {
         </div>
       )}
 
-      {editTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <form
-            onSubmit={handleUpdate}
-            className="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl space-y-4"
-          >
-            <h3 className="text-lg font-bold text-slate-900">Edit Outing</h3>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-medium text-slate-700">Outing Name *</label>
-                <input
-                  required
-                  value={editForm.name}
-                  onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">Type</label>
-                <select
-                  value={editForm.outing_type}
-                  onChange={(e) => setEditForm({ ...editForm, outing_type: e.target.value })}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                >
-                  <option value="campout">Campout</option>
-                  <option value="hike">Hike</option>
-                  <option value="other">Other</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">Status</label>
-                <select
-                  value={editForm.status}
-                  onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                >
-                  <option value="planned">Planned</option>
-                  <option value="active">Active</option>
-                  <option value="completed">Completed</option>
-                  <option value="cancelled">Cancelled</option>
-                </select>
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-medium text-slate-700">Location</label>
-                <input
-                  value={editForm.location}
-                  onChange={(e) => setEditForm({ ...editForm, location: e.target.value })}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">Start Date *</label>
-                <input
-                  type="date"
-                  required
-                  value={editForm.start_date}
-                  onChange={(e) => setEditForm({ ...editForm, start_date: e.target.value })}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">End Date *</label>
-                <input
-                  type="date"
-                  required
-                  value={editForm.end_date}
-                  onChange={(e) => setEditForm({ ...editForm, end_date: e.target.value })}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-            </div>
-            {isAdmin && splCandidates.length > 0 && (
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Assign Senior Patrol Leaders (SPLs)
-                </label>
-                <div className="max-h-36 overflow-y-auto rounded-lg border border-slate-300 p-2 space-y-1">
-                  {splCandidates.map((u) => {
-                    const checked = editForm.spl_user_ids.includes(u.id);
-                    return (
-                      <label
-                        key={u.id}
-                        className="flex items-center gap-2 text-xs text-slate-800 cursor-pointer"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={(e) =>
-                            setEditForm((prev) => ({
-                              ...prev,
-                              spl_user_ids: e.target.checked
-                                ? [...prev.spl_user_ids, u.id]
-                                : prev.spl_user_ids.filter((id) => id !== u.id),
-                            }))
-                          }
-                        />
-                        <span>{u.full_name}</span>
-                        <span className="text-slate-400">({u.email})</span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setEditTarget(null)}
-                className="rounded-lg border border-slate-300 px-4 py-2 text-sm"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white"
-              >
-                Save Changes
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+      <EditOutingDetailsModal
+        open={Boolean(editTarget)}
+        outingId={editTarget?.id ?? null}
+        initialForm={{
+          name: editForm.name,
+          outing_type: editForm.outing_type,
+          start_date: editForm.start_date,
+          end_date: editForm.end_date,
+          location: editForm.location,
+          locationAddress: "",
+          googleMapsUrl: "",
+          status: editForm.status,
+          scoutLeader: "TBD",
+          adultLeader: "TBD",
+          eventLabel: "",
+          permissionSlipDeadline: "",
+          summary: "",
+        }}
+        onClose={() => setEditTarget(null)}
+        onSaved={() => {
+          setEditTarget(null);
+          loadOutings();
+        }}
+      />
         </>
       )}
     </div>

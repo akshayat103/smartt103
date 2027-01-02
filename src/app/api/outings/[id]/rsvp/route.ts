@@ -141,6 +141,7 @@ export async function GET(
     pastDeadline,
     canManageRsvp,
     isAdmin,
+    userEmail: auth.ctx.user.email ?? "",
     myResponse: myResponses[0] ?? null,
     myResponses,
     responses,

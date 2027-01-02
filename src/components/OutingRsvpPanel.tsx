@@ -80,6 +80,7 @@ export function OutingRsvpPanel({
   const [splCandidates, setSplCandidates] = useState<SplCandidate[]>([]);
   const [canManageRsvp, setCanManageRsvp] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [loggedInUserEmail, setLoggedInUserEmail] = useState("");
   const [responses, setResponses] = useState<RsvpResponseRow[]>([]);
   const [myResponses, setMyResponses] = useState<RsvpResponseRow[]>([]);
   const [editingResponseId, setEditingResponseId] = useState<string | null>(null);
@@ -118,6 +119,7 @@ export function OutingRsvpPanel({
       setIsAdmin(Boolean(data.isAdmin));
       setRsvpDeadline(data.rsvpDeadline ?? "");
       setPastDeadline(Boolean(data.pastDeadline));
+      setLoggedInUserEmail(data.userEmail ?? "");
       setResponses(data.responses ?? []);
       const mine: RsvpResponseRow[] = data.myResponses ?? (data.myResponse ? [data.myResponse] : []);
       setMyResponses(mine);
@@ -131,10 +133,12 @@ export function OutingRsvpPanel({
         );
         const parsed = parseAnswers(first.role);
         if (!parsed.dietary_restrictions) parsed.dietary_restrictions = "No";
+        if (!parsed.parents_email && data.userEmail) parsed.parents_email = data.userEmail;
         setAnswers(parsed);
       } else if (mine.length === 0) {
         setAnswers((prev) => ({
           dietary_restrictions: "No",
+          ...(data.userEmail ? { parents_email: data.userEmail } : {}),
           ...prev,
         }));
       }
@@ -233,7 +237,10 @@ export function OutingRsvpPanel({
       "alternate_pickup",
       "parent_signature_name",
     ];
-    const prefilled: Record<string, string> = {};
+    const prefilled: Record<string, string> = {
+      dietary_restrictions: "No",
+      ...(loggedInUserEmail ? { parents_email: loggedInUserEmail } : {}),
+    };
     for (const k of sharedKeys) {
       if (base[k]) prefilled[k] = base[k];
     }

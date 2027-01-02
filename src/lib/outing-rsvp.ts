@@ -188,18 +188,18 @@ export function generateEventLeaderPassword(): string {
 
 export const DEFAULT_RSVP_FIELDS: RsvpField[] = [
   {
-    id: "scout_email",
-    label: "Email",
-    type: "email",
-    required: true,
-    placeholder: "scout@example.com",
-  },
-  {
     id: "scout_name",
     label: "Scout Name",
     type: "text",
     required: true,
     placeholder: "First name Last name",
+  },
+  {
+    id: "scout_email",
+    label: "Email",
+    type: "email",
+    required: true,
+    placeholder: "scout@example.com",
   },
   {
     id: "dietary_restrictions",
@@ -571,6 +571,17 @@ export function parseOutingMeta(rawNotes?: string | null): OutingMeta {
       }
       return f;
     });
+    // Ensure Scout Name comes before Scout Email in Scout & Contact Info
+    const sNameIdx = normalizedFields.findIndex(
+      (f) => f.id === "scout_name" || f.label.trim().toLowerCase() === "scout name"
+    );
+    const sEmailIdx = normalizedFields.findIndex(
+      (f) => f.id === "scout_email" || f.label.trim().toLowerCase() === "email"
+    );
+    if (sNameIdx >= 0 && sEmailIdx >= 0 && sEmailIdx < sNameIdx) {
+      const [sNameField] = normalizedFields.splice(sNameIdx, 1);
+      normalizedFields.splice(sEmailIdx, 0, sNameField);
+    }
     // Ensure parents_email sits inside the Adult Participation & Transportation section
     const parentEmailIdx = normalizedFields.findIndex(
       (f) => f.id === "parents_email" || f.label.trim().toLowerCase() === "parents email"
