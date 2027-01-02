@@ -106,12 +106,15 @@ export async function GET(
     }
   }
 
+  const currentUserEmail = (auth.ctx.user.email ?? "").trim().toLowerCase();
+
   const scouts = (participants ?? [])
     .filter((p) => p.participant_type === "scout")
     .map((p) => {
       let leadershipInterest = "";
       let scoutRank = "";
       let scoutEmail = "";
+      let dietaryRestrictions = "";
       if (p.role && p.role.startsWith("{")) {
         try {
           const parsed = JSON.parse(p.role) as { answers?: Record<string, string> };
@@ -120,6 +123,7 @@ export async function GET(
             scoutRank = parsed.answers?.scout_rank ?? "";
           }
           scoutEmail = parsed.answers?.scout_email ?? "";
+          dietaryRestrictions = parsed.answers?.dietary_restrictions ?? "";
         } catch {
           // ignore
         }
@@ -133,6 +137,7 @@ export async function GET(
         patrol_name: p.patrol_name,
         leadership_interest: leadershipInterest,
         scout_rank: scoutRank,
+        dietary_restrictions: dietaryRestrictions,
       };
     })
     // Outing-level SPLs do not need to be assigned to any patrol.
@@ -164,12 +169,32 @@ export async function GET(
   );
   const patrolsPublished = Boolean(meta.patrolsPublished) || anyScoutHasPatrolName;
 
+  // Determine which scout IDs belong to a patrol where currentUserEmail is the Patrol Leader
+  const scoutEmailById = new Map(
+    scouts.map((s) => [s.id, s.email.trim().toLowerCase()])
+  );
+  const myPlPatrolMemberIds = new Set<string>();
+  for (const p of cleanedPatrols) {
+    if (!p.patrolLeaderId || !currentUserEmail) continue;
+    const plEmail = scoutEmailById.get(p.patrolLeaderId) ?? "";
+    if (plEmail === currentUserEmail) {
+      for (const mid of p.memberIds) myPlPatrolMemberIds.add(mid);
+    }
+  }
+
+  const scopedScouts = scouts.map((s) => ({
+    ...s,
+    dietary_restrictions:
+      canEditPatrols || myPlPatrolMemberIds.has(s.id) ? s.dietary_restrictions : "",
+  }));
+
   return NextResponse.json({
-    scouts,
+    scouts: scopedScouts,
     patrols: canEditPatrols || patrolsPublished ? cleanedPatrols : [],
     patrolsPublished,
     canEditPatrols,
-    currentUserEmail: (auth.ctx.user.email ?? "").trim().toLowerCase(),
+    currentUserEmail,
+    currentUserName: auth.ctx.user.full_name ?? "",
     rsvpEnabled: meta.rsvpForm.enabled,
   });
 }
@@ -233,48 +258,88 @@ export async function PATCH(
   }
   const body = await request.json();
 
-  // Allow a Patrol Leader (matching login email) to save menu items for their own patrol
-  if (body.action === "update_menu") {
+  // Allow Patrol Leader or patrol members (for their own checkboxes/prices/payments) to save assignments
+  if (
+    body.action === "update_menu" ||
+    body.action === "update_food_assignments" ||
+    body.action === "update_assignments"
+  ) {
     const patrolId = String(body.patrolId ?? "");
-    const menuItems = Array.isArray(body.menuItems) ? body.menuItems : [];
     const targetPatrol = (meta.patrols ?? []).find((p) => p.id === patrolId);
     if (!targetPatrol) {
       return NextResponse.json({ error: "Patrol not found" }, { status: 404 });
     }
 
     let isThisPatrolLeader = false;
-    if (!canEditByRole && !isSpl && targetPatrol.patrolLeaderId && auth.ctx.user.email) {
-      const { data: plRow } = await admin
-        .from("outing_participants")
-        .select("role, user:users!outing_participants_user_id_fkey(email)")
-        .eq("id", targetPatrol.patrolLeaderId)
-        .maybeSingle();
-      if (plRow) {
-        let scoutEmail = "";
-        if (plRow.role && String(plRow.role).startsWith("{")) {
-          try {
-            const parsed = JSON.parse(String(plRow.role)) as { answers?: Record<string, string> };
-            scoutEmail = (parsed.answers?.scout_email ?? "").trim().toLowerCase();
-          } catch {
-            // ignore
+    let isThisPatrolMember = false;
+    if (!canEditByRole && !isSpl && auth.ctx.user.email) {
+      const normEmail = auth.ctx.user.email.trim().toLowerCase();
+      if (targetPatrol.memberIds.length > 0) {
+        const { data: memRows } = await admin
+          .from("outing_participants")
+          .select("id, role, user:users!outing_participants_user_id_fkey(email)")
+          .in("id", targetPatrol.memberIds);
+        for (const r of memRows ?? []) {
+          let scoutEmail = "";
+          if (r.role && String(r.role).startsWith("{")) {
+            try {
+              const parsed = JSON.parse(String(r.role)) as { answers?: Record<string, string> };
+              scoutEmail = (parsed.answers?.scout_email ?? "").trim().toLowerCase();
+            } catch {
+              // ignore
+            }
+          }
+          const uObj = r.user as unknown as { email?: string } | null;
+          const rowEmail = scoutEmail || (uObj?.email ?? "").trim().toLowerCase();
+          if (rowEmail === normEmail) {
+            isThisPatrolMember = true;
+            if (r.id === targetPatrol.patrolLeaderId) {
+              isThisPatrolLeader = true;
+            }
           }
         }
-        const uObj = plRow.user as unknown as { email?: string } | null;
-        const plEmail = scoutEmail || (uObj?.email ?? "").trim().toLowerCase();
-        isThisPatrolLeader = plEmail === auth.ctx.user.email.trim().toLowerCase();
       }
     }
 
-    if (!canEditByRole && !isSpl && !isThisPatrolLeader) {
+    const allowed =
+      body.action === "update_assignments"
+        ? canEditByRole || isSpl || isThisPatrolLeader || isThisPatrolMember
+        : canEditByRole || isSpl || isThisPatrolLeader;
+
+    if (!allowed) {
       return NextResponse.json(
-        { error: "Forbidden: only the Patrol Leader or outing leaders can update this patrol menu" },
+        { error: "Forbidden: insufficient permissions to update this patrol" },
         { status: 403 }
       );
     }
 
-    meta.patrols = (meta.patrols ?? []).map((p) =>
-      p.id === patrolId ? { ...p, menuItems } : p
-    );
+    if (body.action === "update_menu") {
+      const menuItems = Array.isArray(body.menuItems) ? body.menuItems : [];
+      meta.patrols = (meta.patrols ?? []).map((p) =>
+        p.id === patrolId ? { ...p, menuItems } : p
+      );
+    } else if (body.action === "update_food_assignments") {
+      const foodAssignments = Array.isArray(body.foodAssignments) ? body.foodAssignments : [];
+      meta.patrols = (meta.patrols ?? []).map((p) =>
+        p.id === patrolId ? { ...p, foodAssignments } : p
+      );
+    } else {
+      const ingredientAssignments = Array.isArray(body.ingredientAssignments)
+        ? body.ingredientAssignments
+        : targetPatrol.ingredientAssignments ?? [];
+      const scoutPurchases =
+        body.scoutPurchases && typeof body.scoutPurchases === "object"
+          ? body.scoutPurchases
+          : targetPatrol.scoutPurchases ?? {};
+      const paymentSettlements = Array.isArray(body.paymentSettlements)
+        ? body.paymentSettlements
+        : targetPatrol.paymentSettlements ?? [];
+      meta.patrols = (meta.patrols ?? []).map((p) =>
+        p.id === patrolId
+          ? { ...p, ingredientAssignments, scoutPurchases, paymentSettlements }
+          : p
+      );
+    }
 
     const { error: menuErr } = await admin
       .from("outings")

@@ -157,6 +157,44 @@ export const PATROL_MENU_OPTIONS: Record<
   ],
 };
 
+export interface PatrolFoodAssignment {
+  id: string;
+  scoutId: string;
+  scoutName: string;
+  meal: "Dinner" | "Breakfast";
+  item: string;
+}
+
+export interface ActionAudit {
+  name: string;
+  email: string;
+  at: string;
+}
+
+export interface PatrolIngredientAssignment {
+  id: string;
+  ingredient: string;
+  scoutId: string;
+  purchased?: boolean;
+  purchasedBy?: ActionAudit | null;
+}
+
+export interface PatrolScoutPurchaseInfo {
+  hasPriceEntered?: boolean;
+  amountSpent?: number | null;
+  paymentDetails?: string;
+  updatedBy?: ActionAudit | null;
+}
+
+export interface PatrolPaymentSettlement {
+  payerScoutId: string;
+  payeeScoutId: string;
+  paid?: boolean;
+  paidBy?: ActionAudit | null;
+  confirmed?: boolean;
+  confirmedBy?: ActionAudit | null;
+}
+
 export interface PatrolGroup {
   id: string;
   name: string;
@@ -164,6 +202,10 @@ export interface PatrolGroup {
   assistantPatrolLeaderId: string | null;
   memberIds: string[];
   menuItems?: PatrolMenuItem[];
+  foodAssignments?: PatrolFoodAssignment[];
+  ingredientAssignments?: PatrolIngredientAssignment[];
+  scoutPurchases?: Record<string, PatrolScoutPurchaseInfo>;
+  paymentSettlements?: PatrolPaymentSettlement[];
 }
 
 export interface EventLeaderAccess {

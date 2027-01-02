@@ -16,8 +16,12 @@ import {
 import { Badge } from "@/components/ui";
 import {
   PATROL_MENU_OPTIONS,
+  type ActionAudit,
   type PatrolGroup,
+  type PatrolIngredientAssignment,
   type PatrolMenuItem,
+  type PatrolPaymentSettlement,
+  type PatrolScoutPurchaseInfo,
 } from "@/lib/outing-rsvp";
 
 interface ScoutOption {
@@ -27,6 +31,7 @@ interface ScoutOption {
   patrol_name: string | null;
   leadership_interest: string;
   scout_rank?: string;
+  dietary_restrictions?: string;
 }
 
 export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
@@ -36,11 +41,23 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
   const [patrolsPublished, setPatrolsPublished] = useState(false);
   const [canEdit, setCanEdit] = useState(false);
   const [currentUserEmail, setCurrentUserEmail] = useState("");
+  const [currentUserName, setCurrentUserName] = useState("");
   const [menuExpandedByPatrol, setMenuExpandedByPatrol] = useState<Record<string, boolean>>({});
   const [menuDraftByPatrol, setMenuDraftByPatrol] = useState<
     Record<string, { category: "Dinner" | "Breakfast"; itemName: string }>
   >({});
   const [savingMenuPatrolId, setSavingMenuPatrolId] = useState<string | null>(null);
+  const [assignmentsExpandedByPatrol, setAssignmentsExpandedByPatrol] = useState<
+    Record<string, boolean>
+  >({});
+  const [dragIngredient, setDragIngredient] = useState<{
+    patrolId: string;
+    ingredient: string;
+  } | null>(null);
+  const [priceDrafts, setPriceDrafts] = useState<
+    Record<string, { amount: string; paymentDetails: string }>
+  >({});
+  const [savingAssignmentsPatrolId, setSavingAssignmentsPatrolId] = useState<string | null>(null);
   const [rsvpEnabled, setRsvpEnabled] = useState(false);
   const [patrolCountInput, setPatrolCountInput] = useState(2);
   const [dragScoutId, setDragScoutId] = useState<string | null>(null);
@@ -64,6 +81,7 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
       }
       setCanEdit(Boolean(data.canEditPatrols));
       setCurrentUserEmail(String(data.currentUserEmail ?? "").trim().toLowerCase());
+      setCurrentUserName(String(data.currentUserName ?? "").trim());
       setRsvpEnabled(Boolean(data.rsvpEnabled));
     }
     setLoading(false);
@@ -181,6 +199,50 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
     }
     updatePatrol(patrolId, { menuItems: nextMenuItems });
     setNotice("Patrol menu saved!");
+  }
+
+  function makeAudit(): ActionAudit {
+    return {
+      name: currentUserName || currentUserEmail || "Member",
+      email: currentUserEmail,
+      at: new Date().toISOString(),
+    };
+  }
+
+  function formatAuditTooltip(audit?: ActionAudit | null): string | undefined {
+    if (!audit) return undefined;
+    const when = audit.at ? new Date(audit.at).toLocaleString() : "";
+    return `${audit.name}${audit.email ? ` (${audit.email})` : ""}${when ? ` • ${when}` : ""}`;
+  }
+
+  async function savePatrolAssignments(
+    patrolId: string,
+    patch: {
+      ingredientAssignments?: PatrolIngredientAssignment[];
+      scoutPurchases?: Record<string, PatrolScoutPurchaseInfo>;
+      paymentSettlements?: PatrolPaymentSettlement[];
+    }
+  ) {
+    setSavingAssignmentsPatrolId(patrolId);
+    setError(null);
+    setNotice(null);
+    const res = await fetch(`/api/outings/${outingId}/patrols`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "update_assignments",
+        patrolId,
+        ...patch,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setSavingAssignmentsPatrolId(null);
+    if (!res.ok) {
+      setError(data.error || "Failed to save patrol assignments");
+      return;
+    }
+    updatePatrol(patrolId, patch);
+    setNotice("Patrol assignments updated!");
   }
 
   function handleRandomizePatrols() {
@@ -695,6 +757,11 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                           {p.patrolLeaderId === m.id && (
                             <Badge variant="green">PL</Badge>
                           )}
+                          {m.dietary_restrictions && (
+                            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-900">
+                              Dietary: {m.dietary_restrictions}
+                            </span>
+                          )}
                           {p.assistantPatrolLeaderId === m.id && (
                             <Badge variant="blue">APL</Badge>
                           )}
@@ -893,6 +960,544 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                                   )}
                                 </div>
                               ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                {/* Collapsible Assignments Section (Distinct Ingredients + Drag/Drop to Scouts + Cost Split & Settlements) */}
+                {(() => {
+                  const plScout = p.patrolLeaderId ? scoutMap.get(p.patrolLeaderId) : null;
+                  const isThisPatrolLeader = Boolean(
+                    currentUserEmail &&
+                      plScout?.email &&
+                      plScout.email.trim().toLowerCase() === currentUserEmail
+                  );
+                  const canAssignIngredients = canEdit || isThisPatrolLeader;
+                  const assignmentsExpanded = Boolean(assignmentsExpandedByPatrol[p.id]);
+                  const ingredientAssignments = p.ingredientAssignments ?? [];
+                  const scoutPurchases = p.scoutPurchases ?? {};
+                  const paymentSettlements = p.paymentSettlements ?? [];
+
+                  // Distinct ingredients from the patrol menu
+                  const distinctIngredientsMap = new Map<string, string>();
+                  for (const mi of p.menuItems ?? []) {
+                    for (const ing of mi.ingredients ?? []) {
+                      const clean = ing.trim();
+                      if (!clean) continue;
+                      const key = clean.toLowerCase();
+                      if (!distinctIngredientsMap.has(key)) {
+                        distinctIngredientsMap.set(key, clean);
+                      }
+                    }
+                  }
+                  const allDistinctIngredients = Array.from(distinctIngredientsMap.values());
+                  const assignedIngredientKeys = new Set(
+                    ingredientAssignments.map((ia) => ia.ingredient.trim().toLowerCase())
+                  );
+                  const unassignedIngredients = allDistinctIngredients.filter(
+                    (ing) => !assignedIngredientKeys.has(ing.toLowerCase())
+                  );
+
+                  // Cost split calculation across all members in this patrol
+                  const totalSpent = members.reduce((sum, m) => {
+                    const sp = scoutPurchases[m.id];
+                    const amt = sp?.hasPriceEntered && sp.amountSpent ? Number(sp.amountSpent) : 0;
+                    return sum + (Number.isFinite(amt) ? amt : 0);
+                  }, 0);
+                  const perScoutShare = members.length > 0 ? totalSpent / members.length : 0;
+
+                  // Payees who entered a price > 0
+                  const payees = members.filter((m) => {
+                    const sp = scoutPurchases[m.id];
+                    return Boolean(sp?.hasPriceEntered && Number(sp.amountSpent ?? 0) > 0);
+                  });
+
+                  const assignIngredientToScout = (ingredient: string, scoutId: string) => {
+                    const nextRow: PatrolIngredientAssignment = {
+                      id: `ing-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                      ingredient,
+                      scoutId,
+                      purchased: false,
+                      purchasedBy: null,
+                    };
+                    const filtered = ingredientAssignments.filter(
+                      (ia) => ia.ingredient.trim().toLowerCase() !== ingredient.trim().toLowerCase()
+                    );
+                    savePatrolAssignments(p.id, {
+                      ingredientAssignments: [...filtered, nextRow],
+                    });
+                  };
+
+                  return (
+                    <div className="border-t border-slate-100 pt-3">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setAssignmentsExpandedByPatrol((prev) => ({
+                            ...prev,
+                            [p.id]: !prev[p.id],
+                          }))
+                        }
+                        className="flex w-full items-center justify-between text-left text-xs font-semibold text-slate-800 hover:text-emerald-800"
+                      >
+                        <span className="flex items-center gap-2">
+                          {assignmentsExpanded ? (
+                            <ChevronDown className="h-4 w-4 text-slate-400" />
+                          ) : (
+                            <ChevronRight className="h-4 w-4 text-slate-400" />
+                          )}
+                          <span>Assignments ({ingredientAssignments.length})</span>
+                        </span>
+                        <span className="text-[11px] font-medium text-slate-500">
+                          {assignmentsExpanded ? "Hide" : "Show"}
+                        </span>
+                      </button>
+
+                      {assignmentsExpanded && (
+                        <div className="mt-3 space-y-4 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 text-xs">
+                          {/* Distinct Ingredients Pool */}
+                          <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-semibold text-slate-800">
+                                Distinct Ingredients ({unassignedIngredients.length} unassigned of {allDistinctIngredients.length})
+                              </span>
+                              {canAssignIngredients && unassignedIngredients.length > 0 && (
+                                <span className="text-[11px] text-slate-500">
+                                  Drag &amp; drop an ingredient onto a Scout below
+                                </span>
+                              )}
+                            </div>
+                            {allDistinctIngredients.length === 0 ? (
+                              <p className="text-[11px] italic text-slate-500">
+                                Add menu items above to populate distinct ingredients.
+                              </p>
+                            ) : unassignedIngredients.length === 0 ? (
+                              <p className="text-[11px] text-emerald-700 font-medium">
+                                All ingredients have been assigned!
+                              </p>
+                            ) : (
+                              <div className="flex flex-wrap gap-1.5">
+                                {unassignedIngredients.map((ing) => (
+                                  <span
+                                    key={ing}
+                                    draggable={canAssignIngredients}
+                                    onDragStart={() => {
+                                      setDragIngredient({ patrolId: p.id, ingredient: ing });
+                                    }}
+                                    onDragEnd={() => setDragIngredient(null)}
+                                    className={`inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-900 ${
+                                      canAssignIngredients
+                                        ? "cursor-grab active:cursor-grabbing hover:border-emerald-500"
+                                        : ""
+                                    }`}
+                                  >
+                                    {canAssignIngredients && (
+                                      <GripVertical className="h-3 w-3 text-amber-600" />
+                                    )}
+                                    {ing}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Equal Cost Split Banner */}
+                          {members.length > 0 && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+                              <span>
+                                <strong>Total Food Cost:</strong> ${totalSpent.toFixed(2)}
+                              </span>
+                              <span>
+                                <strong>Equal Share ({members.length} scouts):</strong> ${perScoutShare.toFixed(2)} / scout
+                              </span>
+                            </div>
+                          )}
+
+                          {/* Scout Cards (Drop Targets + Purchased Checkboxes + Price/Payment Details) */}
+                          {members.length === 0 ? (
+                            <p className="text-xs italic text-slate-500">
+                              Assign scouts to this patrol to distribute ingredients.
+                            </p>
+                          ) : (
+                            <div className="space-y-3">
+                              {members.map((m) => {
+                                const myItems = ingredientAssignments.filter(
+                                  (ia) => ia.scoutId === m.id
+                                );
+                                const isMe = Boolean(
+                                  currentUserEmail &&
+                                    m.email &&
+                                    m.email.trim().toLowerCase() === currentUserEmail
+                                );
+                                const canActForScout = canAssignIngredients || isMe;
+                                const sp = scoutPurchases[m.id] ?? {};
+                                const draftKey = `${p.id}:${m.id}`;
+                                const pDraft = priceDrafts[draftKey] ?? {
+                                  amount:
+                                    sp.amountSpent !== null && sp.amountSpent !== undefined
+                                      ? String(sp.amountSpent)
+                                      : "",
+                                  paymentDetails: sp.paymentDetails ?? "",
+                                };
+
+                                return (
+                                  <div
+                                    key={m.id}
+                                    onDragOver={(e) => {
+                                      if (
+                                        canAssignIngredients &&
+                                        dragIngredient?.patrolId === p.id
+                                      ) {
+                                        e.preventDefault();
+                                      }
+                                    }}
+                                    onDrop={(e) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      if (
+                                        canAssignIngredients &&
+                                        dragIngredient?.patrolId === p.id
+                                      ) {
+                                        assignIngredientToScout(dragIngredient.ingredient, m.id);
+                                        setDragIngredient(null);
+                                      }
+                                    }}
+                                    className="rounded-lg border border-slate-200 bg-white p-3 space-y-2.5"
+                                  >
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <div className="font-semibold text-slate-900">
+                                        {m.name}
+                                        {m.email && (
+                                          <span className="ml-1.5 font-normal text-[11px] text-slate-500">
+                                            ({m.email})
+                                          </span>
+                                        )}
+                                      </div>
+                                      {canAssignIngredients && unassignedIngredients.length > 0 && (
+                                        <select
+                                          value=""
+                                          onChange={(e) => {
+                                            if (e.target.value) {
+                                              assignIngredientToScout(e.target.value, m.id);
+                                            }
+                                          }}
+                                          className="rounded border border-slate-300 bg-slate-50 px-2 py-1 text-[11px]"
+                                        >
+                                          <option value="">+ Assign ingredient...</option>
+                                          {unassignedIngredients.map((ing) => (
+                                            <option key={ing} value={ing}>
+                                              {ing}
+                                            </option>
+                                          ))}
+                                        </select>
+                                      )}
+                                    </div>
+
+                                    {/* Assigned Ingredients with Purchased Checkbox */}
+                                    {myItems.length === 0 ? (
+                                      <p className="text-[11px] italic text-slate-400">
+                                        {canAssignIngredients
+                                          ? "Drop ingredients here..."
+                                          : "No ingredients assigned."}
+                                      </p>
+                                    ) : (
+                                      <div className="flex flex-wrap gap-2">
+                                        {myItems.map((ia) => (
+                                          <div
+                                            key={ia.id}
+                                            title={formatAuditTooltip(ia.purchasedBy)}
+                                            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] ${
+                                              ia.purchased
+                                                ? "border-emerald-300 bg-emerald-50 text-emerald-900"
+                                                : "border-slate-200 bg-slate-50 text-slate-800"
+                                            }`}
+                                          >
+                                            <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                                              <input
+                                                type="checkbox"
+                                                checked={Boolean(ia.purchased)}
+                                                disabled={!canActForScout || savingAssignmentsPatrolId === p.id}
+                                                onChange={(e) => {
+                                                  const checked = e.target.checked;
+                                                  const next = ingredientAssignments.map((row) =>
+                                                    row.id === ia.id
+                                                      ? {
+                                                          ...row,
+                                                          purchased: checked,
+                                                          purchasedBy: checked ? makeAudit() : null,
+                                                        }
+                                                      : row
+                                                  );
+                                                  savePatrolAssignments(p.id, {
+                                                    ingredientAssignments: next,
+                                                  });
+                                                }}
+                                              />
+                                              <span className={ia.purchased ? "line-through" : ""}>
+                                                {ia.ingredient}
+                                              </span>
+                                            </label>
+                                            {canAssignIngredients && (
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  savePatrolAssignments(p.id, {
+                                                    ingredientAssignments: ingredientAssignments.filter(
+                                                      (row) => row.id !== ia.id
+                                                    ),
+                                                  })
+                                                }
+                                                className="ml-1 text-slate-400 hover:text-rose-600"
+                                                title="Unassign ingredient"
+                                              >
+                                                ×
+                                              </button>
+                                            )}
+                                          </div>
+                                        ))}
+                                      </div>
+                                    )}
+
+                                    {/* Enter Price & Payment Transfer Details */}
+                                    <div className="border-t border-slate-100 pt-2 space-y-2">
+                                      <label
+                                        title={formatAuditTooltip(sp.updatedBy)}
+                                        className="inline-flex items-center gap-2 text-[11px] font-medium text-slate-700 cursor-pointer"
+                                      >
+                                        <input
+                                          type="checkbox"
+                                          checked={Boolean(sp.hasPriceEntered)}
+                                          disabled={!canActForScout || savingAssignmentsPatrolId === p.id}
+                                          onChange={(e) => {
+                                            const checked = e.target.checked;
+                                            const nextPurchases: Record<string, PatrolScoutPurchaseInfo> = {
+                                              ...scoutPurchases,
+                                              [m.id]: {
+                                                ...sp,
+                                                hasPriceEntered: checked,
+                                                amountSpent: checked ? (sp.amountSpent ?? 0) : null,
+                                                updatedBy: makeAudit(),
+                                              },
+                                            };
+                                            savePatrolAssignments(p.id, {
+                                              scoutPurchases: nextPurchases,
+                                            });
+                                          }}
+                                        />
+                                        <span>Enter price for items purchased</span>
+                                      </label>
+
+                                      {sp.hasPriceEntered && (
+                                        <div
+                                          title={formatAuditTooltip(sp.updatedBy)}
+                                          className="flex flex-wrap items-end gap-2"
+                                        >
+                                          <div className="w-28">
+                                            <label className="block text-[10px] font-medium text-slate-500">
+                                              Amount ($)
+                                            </label>
+                                            <input
+                                              type="number"
+                                              min={0}
+                                              step="0.01"
+                                              disabled={!canActForScout}
+                                              value={pDraft.amount}
+                                              onChange={(e) =>
+                                                setPriceDrafts((prev) => ({
+                                                  ...prev,
+                                                  [draftKey]: {
+                                                    ...pDraft,
+                                                    amount: e.target.value,
+                                                  },
+                                                }))
+                                              }
+                                              className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 text-xs"
+                                            />
+                                          </div>
+                                          <div className="flex-1 min-w-[180px]">
+                                            <label className="block text-[10px] font-medium text-slate-500">
+                                              Payment Transfer Details (Zelle / Venmo / etc.)
+                                            </label>
+                                            <input
+                                              type="text"
+                                              disabled={!canActForScout}
+                                              placeholder="e.g. Zelle: 555-123-4567 or Venmo: @handle"
+                                              value={pDraft.paymentDetails}
+                                              onChange={(e) =>
+                                                setPriceDrafts((prev) => ({
+                                                  ...prev,
+                                                  [draftKey]: {
+                                                    ...pDraft,
+                                                    paymentDetails: e.target.value,
+                                                  },
+                                                }))
+                                              }
+                                              className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 text-xs"
+                                            />
+                                          </div>
+                                          {canActForScout && (
+                                            <button
+                                              type="button"
+                                              disabled={savingAssignmentsPatrolId === p.id}
+                                              onClick={() => {
+                                                const amtNum = Number(pDraft.amount || 0);
+                                                const nextPurchases: Record<string, PatrolScoutPurchaseInfo> = {
+                                                  ...scoutPurchases,
+                                                  [m.id]: {
+                                                    hasPriceEntered: true,
+                                                    amountSpent: Number.isFinite(amtNum) ? amtNum : 0,
+                                                    paymentDetails: pDraft.paymentDetails.trim(),
+                                                    updatedBy: makeAudit(),
+                                                  },
+                                                };
+                                                savePatrolAssignments(p.id, {
+                                                  scoutPurchases: nextPurchases,
+                                                });
+                                              }}
+                                              className="rounded-lg bg-emerald-700 px-3 py-1.5 text-[11px] font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+                                            >
+                                              Save Price
+                                            </button>
+                                          )}
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          {/* Payment Settlements (Payment Done + Confirm Payment Received) */}
+                          {payees.length > 0 && members.length > 1 && (
+                            <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-3">
+                              <h5 className="font-semibold text-slate-800">
+                                Patrol Cost Settlements
+                              </h5>
+                              <div className="space-y-1.5">
+                                {payees.flatMap((payee) => {
+                                  const payeeInfo = scoutPurchases[payee.id];
+                                  const share = Number(payeeInfo?.amountSpent ?? 0) / members.length;
+                                  const isPayeeMe = Boolean(
+                                    currentUserEmail &&
+                                      payee.email &&
+                                      payee.email.trim().toLowerCase() === currentUserEmail
+                                  );
+                                  return members
+                                    .filter((payer) => payer.id !== payee.id)
+                                    .map((payer) => {
+                                      const existing = paymentSettlements.find(
+                                        (ps) =>
+                                          ps.payerScoutId === payer.id &&
+                                          ps.payeeScoutId === payee.id
+                                      );
+                                      const isPayerMe = Boolean(
+                                        currentUserEmail &&
+                                          payer.email &&
+                                          payer.email.trim().toLowerCase() === currentUserEmail
+                                      );
+                                      const canMarkPaid = canAssignIngredients || isPayerMe;
+                                      const canConfirmReceived = canAssignIngredients || isPayeeMe;
+
+                                      const upsertSettlement = (
+                                        patch: Partial<PatrolPaymentSettlement>
+                                      ) => {
+                                        const others = paymentSettlements.filter(
+                                          (ps) =>
+                                            !(
+                                              ps.payerScoutId === payer.id &&
+                                              ps.payeeScoutId === payee.id
+                                            )
+                                        );
+                                        const nextRow: PatrolPaymentSettlement = {
+                                          payerScoutId: payer.id,
+                                          payeeScoutId: payee.id,
+                                          paid: existing?.paid ?? false,
+                                          paidBy: existing?.paidBy ?? null,
+                                          confirmed: existing?.confirmed ?? false,
+                                          confirmedBy: existing?.confirmedBy ?? null,
+                                          ...patch,
+                                        };
+                                        savePatrolAssignments(p.id, {
+                                          paymentSettlements: [...others, nextRow],
+                                        });
+                                      };
+
+                                      return (
+                                        <div
+                                          key={`${payer.id}->${payee.id}`}
+                                          className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-100 bg-slate-50 px-2.5 py-2 text-[11px]"
+                                        >
+                                          <div>
+                                            <span className="font-semibold text-slate-900">
+                                              {payer.name}
+                                            </span>{" "}
+                                            owes{" "}
+                                            <span className="font-semibold text-emerald-800">
+                                              ${share.toFixed(2)}
+                                            </span>{" "}
+                                            to{" "}
+                                            <span className="font-semibold text-slate-900">
+                                              {payee.name}
+                                            </span>
+                                            {payeeInfo?.paymentDetails && (
+                                              <span className="ml-1.5 text-slate-500">
+                                                ({payeeInfo.paymentDetails})
+                                              </span>
+                                            )}
+                                          </div>
+                                          <div className="flex flex-wrap items-center gap-3">
+                                            <label
+                                              title={formatAuditTooltip(existing?.paidBy)}
+                                              className="inline-flex items-center gap-1.5 cursor-pointer"
+                                            >
+                                              <input
+                                                type="checkbox"
+                                                checked={Boolean(existing?.paid)}
+                                                disabled={
+                                                  !canMarkPaid || savingAssignmentsPatrolId === p.id
+                                                }
+                                                onChange={(e) =>
+                                                  upsertSettlement({
+                                                    paid: e.target.checked,
+                                                    paidBy: e.target.checked ? makeAudit() : null,
+                                                  })
+                                                }
+                                              />
+                                              <span>Payment Done</span>
+                                            </label>
+                                            <label
+                                              title={formatAuditTooltip(existing?.confirmedBy)}
+                                              className="inline-flex items-center gap-1.5 cursor-pointer"
+                                            >
+                                              <input
+                                                type="checkbox"
+                                                checked={Boolean(existing?.confirmed)}
+                                                disabled={
+                                                  !canConfirmReceived ||
+                                                  savingAssignmentsPatrolId === p.id
+                                                }
+                                                onChange={(e) =>
+                                                  upsertSettlement({
+                                                    confirmed: e.target.checked,
+                                                    confirmedBy: e.target.checked
+                                                      ? makeAudit()
+                                                      : null,
+                                                  })
+                                                }
+                                              />
+                                              <span>Payment Received</span>
+                                            </label>
+                                          </div>
+                                        </div>
+                                      );
+                                    });
+                                })}
+                              </div>
                             </div>
                           )}
                         </div>
