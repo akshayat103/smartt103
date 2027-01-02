@@ -18,6 +18,7 @@ export const roleNameEnum = z.enum([
   "scout_leader",
   "parent",
   "scout",
+  "freshman",
 ]);
 
 export const inventoryItemSchema = z.object({

@@ -17,6 +17,7 @@ import {
   X,
   Compass,
   Settings,
+  UserPlus,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { ADMIN_ROLES, ALL_ROLES, COMMITTEE_AND_UP, getHighestRoleLabel, hasAnyRole } from "@/lib/rbac";
@@ -31,6 +32,12 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
+  {
+    label: "New Hire",
+    href: "/new-hire",
+    icon: UserPlus,
+    roles: ["freshman", "super_admin", "troop_admin", "scoutmaster"],
+  },
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   {
     label: "Inventory",
@@ -80,9 +87,15 @@ export function AppShell({
   const currentViewRole: RoleName =
     user.view_as_role ?? (user.roles[0] || "super_admin");
 
-  const visibleNav = NAV_ITEMS.filter(
-    (item) => !item.roles || hasAnyRole(user.roles, item.roles)
-  );
+  const isFreshmanOnly =
+    user.view_as_role === "freshman" ||
+    (user.roles.length > 0 && user.roles.every((r) => r === "freshman"));
+
+  const visibleNav = isFreshmanOnly
+    ? NAV_ITEMS.filter((item) => item.href === "/new-hire")
+    : NAV_ITEMS.filter(
+        (item) => !item.roles || hasAnyRole(user.roles, item.roles)
+      );
 
   async function handleRoleSwitch(nextRole: string) {
     setSwitchingRole(true);

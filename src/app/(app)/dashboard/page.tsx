@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Backpack,
   Tent,
@@ -101,15 +102,23 @@ interface DashboardData {
 }
 
 export default function DashboardPage() {
+  const router = useRouter();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     fetch("/api/dashboard")
       .then((r) => r.json())
-      .then((d) => setData(d))
+      .then((d) => {
+        const uRoles: RoleName[] = d?.user?.roles ?? [];
+        if (uRoles.length > 0 && uRoles.every((r) => r === "freshman")) {
+          router.replace("/new-hire");
+          return;
+        }
+        setData(d);
+      })
       .finally(() => setLoading(false));
-  }, []);
+  }, [router]);
 
   if (loading) {
     return <div className="text-sm text-slate-500">Loading TroopHub dashboard...</div>;

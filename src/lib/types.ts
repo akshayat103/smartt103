@@ -6,7 +6,8 @@ export type RoleName =
   | "committee_member"
   | "scout_leader"
   | "parent"
-  | "scout";
+  | "scout"
+  | "freshman";
 
 export type UserStatus = "pending" | "active" | "suspended";
 

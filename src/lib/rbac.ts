@@ -9,6 +9,7 @@ export const ALL_ROLES: { name: RoleName; label: string; level: number }[] = [
   { name: "scout_leader", label: "Scout Leader", level: 40 },
   { name: "parent", label: "Parent", level: 30 },
   { name: "scout", label: "Scout", level: 20 },
+  { name: "freshman", label: "Freshman", level: 10 },
 ];
 
 export const ADMIN_ROLES: RoleName[] = ["super_admin", "troop_admin"];
@@ -95,6 +96,7 @@ export const ROLE_PERMISSIONS: Record<RoleName, string[]> = {
     "wishlist.view",
     "assistant.chat",
   ],
+  freshman: ["new_hire.view"],
 };
 
 export function hasAnyRole(userRoles: RoleName[], required: RoleName[]): boolean {
