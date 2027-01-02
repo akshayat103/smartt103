@@ -38,11 +38,14 @@ async function getOutingAndPermissions(
     "troop_admin",
     "scoutmaster",
   ]);
+  const isScoutLeader = hasAnyRole(roles as never[], ["scout_leader"]);
   const emailMatch = (meta.splEmails ?? []).some(
     (e) => e.trim().toLowerCase() === userEmail.trim().toLowerCase()
   );
   const idMatch = meta.splUserIds.includes(userId);
-  const isSpl = (!viewAsRole || viewAsRole === "scout_leader") && (idMatch || emailMatch);
+  const isSpl =
+    isScoutLeader ||
+    ((!viewAsRole || viewAsRole === "scout_leader") && (idMatch || emailMatch));
   return { admin, outing, meta, isAdmin, isSpl };
 }
 
@@ -125,23 +128,6 @@ export async function GET(
         email,
         isRegisteredScout: true,
       });
-    }
-
-    const { data: users } = await admin
-      .from("users")
-      .select("id, full_name, email")
-      .eq("status", "active")
-      .order("full_name", { ascending: true });
-    for (const u of users ?? []) {
-      const em = u.email.trim().toLowerCase();
-      if (!seenEmails.has(em)) {
-        splCandidates.push({
-          id: u.id,
-          full_name: u.full_name,
-          email: u.email,
-          isRegisteredScout: false,
-        });
-      }
     }
   }
 

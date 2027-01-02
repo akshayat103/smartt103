@@ -204,30 +204,24 @@ export default function OutingDetailPage() {
       participant_name: string;
       participant_type: string;
       rsvp_status: string;
-    }>;
-    const candRows = (rsvpRes.splCandidates ?? []) as Array<{
-      full_name: string;
-      isRegisteredScout?: boolean;
+      role: string | null;
     }>;
 
     const scoutSet = new Set<string>();
-    for (const r of respRows) {
-      if (r.rsvp_status === "confirmed" && r.participant_type === "scout") {
-        scoutSet.add(r.participant_name);
-      }
-    }
-    for (const c of candRows) {
-      if (c.isRegisteredScout) scoutSet.add(c.full_name);
-    }
-
     const adultSet = new Set<string>();
     for (const r of respRows) {
-      if (r.rsvp_status === "confirmed" && r.participant_type === "adult") {
+      if (r.rsvp_status !== "confirmed") continue;
+      if (r.participant_type === "scout") {
+        scoutSet.add(r.participant_name);
+        const ans = parseParticipantAnswers(r.role);
+        const driving = (ans.attending_driving_choice || "").trim();
+        if (driving.startsWith("Drive") || driving.includes("will attend")) {
+          const parentName = (ans.parent_signature_name || "").trim();
+          if (parentName) adultSet.add(parentName);
+        }
+      } else if (r.participant_type === "adult") {
         adultSet.add(r.participant_name);
       }
-    }
-    for (const c of candRows) {
-      if (!c.isRegisteredScout) adultSet.add(c.full_name);
     }
 
     setScoutLeaderOptions(Array.from(scoutSet));
@@ -599,25 +593,27 @@ export default function OutingDetailPage() {
             <ClipboardCheck className="h-4 w-4" />
             RSVP Now
           </button>
+          {(isOutingAdmin || canManageRsvp) && (
+            <button
+              type="button"
+              disabled={togglingRsvp}
+              onClick={handleToggleInterestForm}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium ${
+                outing.rsvp_enabled
+                  ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                  : "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+              }`}
+            >
+              {outing.rsvp_enabled ? (
+                <Lock className="h-4 w-4" />
+              ) : (
+                <Unlock className="h-4 w-4" />
+              )}
+              {outing.rsvp_enabled ? "Close Interest Form" : "Open Interest Form"}
+            </button>
+          )}
           {isOutingAdmin && (
             <>
-              <button
-                type="button"
-                disabled={togglingRsvp}
-                onClick={handleToggleInterestForm}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium ${
-                  outing.rsvp_enabled
-                    ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
-                    : "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-                }`}
-              >
-                {outing.rsvp_enabled ? (
-                  <Lock className="h-4 w-4" />
-                ) : (
-                  <Unlock className="h-4 w-4" />
-                )}
-                {outing.rsvp_enabled ? "Close Interest Form" : "Open Interest Form"}
-              </button>
               <button
                 type="button"
                 onClick={openEditDetails}
