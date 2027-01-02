@@ -470,12 +470,15 @@ export function OutingRsvpPanel({
         if (
           f.id === "scout_name" ||
           f.id === "scout_email" ||
+          f.id === "dietary_restrictions" ||
           f.id === "leadership_role" ||
           f.id === "scout_rank" ||
           f.id === "parent_signature_name" ||
           lower.includes("scout name") ||
           lower === "email" ||
+          lower.includes("dietary restrictions") ||
           lower.includes("patrol leader") ||
+          lower.includes("lead the event") ||
           lower === "scout rank" ||
           lower.includes("parent name")
         ) {
@@ -602,28 +605,34 @@ export function OutingRsvpPanel({
               )}
             </div>
             <div className="flex flex-wrap gap-2">
-              {myResponses.map((row, idx) => {
-                const isSelected = editingResponseId === row.id;
-                return (
-                  <button
-                    key={row.id}
-                    type="button"
-                    onClick={() => startEditScout(row)}
-                    className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
-                      isSelected
-                        ? "border-emerald-600 bg-emerald-50 text-emerald-900"
-                        : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
-                    }`}
-                  >
-                    <span>
-                      Scout #{idx + 1}: {row.participant_name}
-                    </span>
-                    <Badge variant={row.rsvp_status === "declined" ? "red" : "green"}>
-                      {row.rsvp_status === "declined" ? "Backed-off" : "Saved"}
-                    </Badge>
-                  </button>
-                );
-              })}
+              {(() => {
+                let scoutCounter = 0;
+                return myResponses.map((row) => {
+                  const isSelected = editingResponseId === row.id;
+                  const isAdult = row.participant_type === "adult";
+                  if (!isAdult) scoutCounter += 1;
+                  const label = isAdult
+                    ? `Adult: ${row.participant_name}`
+                    : `Scout #${scoutCounter}: ${row.participant_name}`;
+                  return (
+                    <button
+                      key={row.id}
+                      type="button"
+                      onClick={() => startEditScout(row)}
+                      className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                        isSelected
+                          ? "border-emerald-600 bg-emerald-50 text-emerald-900"
+                          : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                      }`}
+                    >
+                      <span>{label}</span>
+                      <Badge variant={row.rsvp_status === "declined" ? "red" : "green"}>
+                        {row.rsvp_status === "declined" ? "Backed-off" : "Saved"}
+                      </Badge>
+                    </button>
+                  );
+                });
+              })()}
               {editingResponseId === null && (
                 <span className="inline-flex items-center rounded-lg border border-dashed border-emerald-500 bg-emerald-50/50 px-3 py-1.5 text-xs font-semibold text-emerald-800">
                   New Scout #{myResponses.length + 1} (Draft)
