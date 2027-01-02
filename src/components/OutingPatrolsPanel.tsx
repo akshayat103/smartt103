@@ -40,6 +40,7 @@ interface ScoutOption {
 export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
   const [loading, setLoading] = useState(true);
   const [scouts, setScouts] = useState<ScoutOption[]>([]);
+  const [adults, setAdults] = useState<ScoutOption[]>([]);
   const [patrols, setPatrols] = useState<PatrolGroup[]>([]);
   const [patrolsPublished, setPatrolsPublished] = useState(false);
   const [canEdit, setCanEdit] = useState(false);
@@ -89,11 +90,15 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
     const data = await res.json();
     if (res.ok) {
       setScouts(data.scouts ?? []);
+      setAdults(data.adults ?? []);
       const loadedPatrols: PatrolGroup[] = data.patrols ?? [];
       setPatrols(loadedPatrols);
       setPatrolsPublished(Boolean(data.patrolsPublished));
-      if (loadedPatrols.length > 0) {
-        setPatrolCountInput(loadedPatrols.length);
+      const scoutPatrolCount = loadedPatrols.filter(
+        (p) => p.id !== "patrol-adults" && p.name.trim().toLowerCase() !== "adults"
+      ).length;
+      if (scoutPatrolCount > 0) {
+        setPatrolCountInput(scoutPatrolCount);
       }
       setCanEdit(Boolean(data.canEditPatrols));
       setCurrentUserEmail(String(data.currentUserEmail ?? "").trim().toLowerCase());
@@ -112,10 +117,16 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
   function handleApplyPatrolCount() {
     const target = Math.max(1, Math.min(10, Number(patrolCountInput) || 1));
     setPatrols((prev) => {
-      if (target === prev.length) return prev;
-      if (target > prev.length) {
+      const adultsPatrols = prev.filter(
+        (p) => p.id === "patrol-adults" || p.name.trim().toLowerCase() === "adults"
+      );
+      const scoutPatrols = prev.filter(
+        (p) => p.id !== "patrol-adults" && p.name.trim().toLowerCase() !== "adults"
+      );
+      if (target === scoutPatrols.length) return prev;
+      if (target > scoutPatrols.length) {
         const added: PatrolGroup[] = [];
-        for (let i = prev.length; i < target; i++) {
+        for (let i = scoutPatrols.length; i < target; i++) {
           added.push({
             id: `patrol_${Date.now()}_${i}`,
             name: `Patrol ${i + 1}`,
@@ -124,9 +135,9 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
             memberIds: [],
           });
         }
-        return [...prev, ...added];
+        return [...scoutPatrols, ...added, ...adultsPatrols];
       }
-      return prev.slice(0, target);
+      return [...scoutPatrols.slice(0, target), ...adultsPatrols];
     });
   }
 
@@ -239,6 +250,9 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
       return;
     }
     updatePatrol(patrolId, { gearItems: nextGearItems });
+    if (Array.isArray(data.inventoryItems)) {
+      setInventoryItems(data.inventoryItems);
+    }
     setNotice("Patrol gear saved!");
   }
 
@@ -290,10 +304,20 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
   function handleRandomizePatrols() {
     if (scouts.length === 0) return;
 
+    const adultsPatrols = patrols.filter(
+      (p) => p.id === "patrol-adults" || p.name.trim().toLowerCase() === "adults"
+    );
+    const existingScoutPatrols = patrols.filter(
+      (p) => p.id !== "patrol-adults" && p.name.trim().toLowerCase() !== "adults"
+    );
+
     const minPatrolsForMax8 = Math.max(1, Math.ceil(scouts.length / 8));
     const maxPatrolsForMin5 = Math.max(1, Math.floor(scouts.length / 5));
 
-    let targetCount = patrols.length > 0 ? patrols.length : Math.max(1, Math.min(10, patrolCountInput || 2));
+    let targetCount =
+      existingScoutPatrols.length > 0
+        ? existingScoutPatrols.length
+        : Math.max(1, Math.min(10, patrolCountInput || 2));
     if (scouts.length >= 5) {
       if (targetCount < minPatrolsForMax8) targetCount = minPatrolsForMax8;
       if (targetCount > maxPatrolsForMin5) targetCount = maxPatrolsForMin5;
@@ -303,9 +327,9 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
     targetCount = Math.max(1, Math.min(10, targetCount));
     setPatrolCountInput(targetCount);
 
-    const existingNames = patrols.map((p) => p.name);
+    const existingNames = existingScoutPatrols.map((p) => p.name);
     const basePatrols: PatrolGroup[] = Array.from({ length: targetCount }, (_, idx) => ({
-      id: patrols[idx]?.id ?? `patrol-${Date.now()}-${idx + 1}`,
+      id: existingScoutPatrols[idx]?.id ?? `patrol-${Date.now()}-${idx + 1}`,
       name: existingNames[idx] ?? `Patrol ${idx + 1}`,
       memberIds: [],
       patrolLeaderId: null,
@@ -417,7 +441,7 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
       target.memberIds.push(s.id);
     });
 
-    setPatrols(basePatrols);
+    setPatrols([...basePatrols, ...adultsPatrols]);
     setNotice(
       scouts.length < 5
         ? `Scouts distributed (${scouts.length} confirmed — fewer than 5 scouts, so the 5–8 range cannot be met yet).`
@@ -457,7 +481,7 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
 
   const assignedIds = new Set(patrols.flatMap((p) => p.memberIds));
   const unassignedScouts = scouts.filter((s) => !assignedIds.has(s.id));
-  const scoutMap = new Map(scouts.map((s) => [s.id, s]));
+  const scoutMap = new Map([...scouts, ...adults].map((s) => [s.id, s]));
 
   return (
     <div
@@ -569,22 +593,34 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                 <span className="font-semibold text-slate-700">Patrol Sizes:</span>
                 {patrols.map((p) => {
                   const count = p.memberIds.length;
-                  const outOfRange = count < 5 || count > 8;
+                  const isAdults =
+                    p.id === "patrol-adults" || p.name.trim().toLowerCase() === "adults";
+                  const outOfRange = !isAdults && (count < 5 || count > 8);
                   return (
-                    <Badge key={p.id} variant={outOfRange ? "amber" : "green"}>
-                      {p.name}: {count} {count === 1 ? "scout" : "scouts"}
+                    <Badge key={p.id} variant={isAdults ? "slate" : outOfRange ? "amber" : "green"}>
+                      {p.name}: {count} {isAdults ? (count === 1 ? "adult" : "adults") : count === 1 ? "scout" : "scouts"}
                     </Badge>
                   );
                 })}
               </div>
-              {patrols.some((p) => p.memberIds.length < 5 || p.memberIds.length > 8) && (
+              {patrols.some(
+                (p) =>
+                  p.id !== "patrol-adults" &&
+                  p.name.trim().toLowerCase() !== "adults" &&
+                  (p.memberIds.length < 5 || p.memberIds.length > 8)
+              ) && (
                 <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-900">
                   <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" />
                   <span>
                     Recommended patrol size is <strong>5–8 scouts</strong>. Patrols outside this
                     range:{" "}
                     {patrols
-                      .filter((p) => p.memberIds.length < 5 || p.memberIds.length > 8)
+                      .filter(
+                        (p) =>
+                          p.id !== "patrol-adults" &&
+                          p.name.trim().toLowerCase() !== "adults" &&
+                          (p.memberIds.length < 5 || p.memberIds.length > 8)
+                      )
                       .map((p) => `${p.name} (${p.memberIds.length})`)
                       .join(", ")}
                     .
@@ -704,7 +740,10 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
               .filter((s): s is ScoutOption => Boolean(s));
             const plName = p.patrolLeaderId ? scoutMap.get(p.patrolLeaderId)?.name : null;
 
-            // Compute patrol warnings for header
+            const isAdultsPatrol =
+              p.id === "patrol-adults" || p.name.trim().toLowerCase() === "adults";
+
+            // Compute patrol warnings for header (skip for Adults patrol)
             const todayStr = new Date().toISOString().slice(0, 10);
             const isAfterOuting = Boolean(outingEndDate && todayStr > outingEndDate);
             const pMenuItems = p.menuItems ?? [];
@@ -752,7 +791,8 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
             }
 
             const patrolWarnings: Array<{ label: string; variant: "red" | "amber" }> = [];
-            if (!isAfterOuting) {
+            if (!isAdultsPatrol) {
+              if (!isAfterOuting) {
               if (pMenuItems.length === 0) {
                 patrolWarnings.push({ label: "Menu not selected", variant: "amber" });
               }
@@ -778,6 +818,7 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                   variant: "red",
                 });
               }
+            }
             }
 
             return (

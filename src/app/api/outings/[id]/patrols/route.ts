@@ -151,8 +151,61 @@ export async function GET(
       return !isSplByEmail && !isSplByName;
     });
 
+  const adults = (participants ?? [])
+    .filter((p) => p.participant_type === "adult")
+    .map((p) => {
+      let adultEmail = "";
+      if (p.role && p.role.startsWith("{")) {
+        try {
+          const parsed = JSON.parse(p.role) as { answers?: Record<string, string> };
+          adultEmail = parsed.answers?.parents_email ?? "";
+        } catch {
+          // ignore
+        }
+      }
+      const userObj = p.user as unknown as { email?: string } | null;
+      return {
+        id: p.id,
+        name: p.participant_name,
+        email: adultEmail || userObj?.email || "",
+        patrol_name: "Adults",
+        leadership_interest: "",
+        scout_rank: "",
+        dietary_restrictions: "",
+      };
+    });
+
   const nonSplIds = new Set(scouts.map((s) => s.id));
-  const cleanedPatrols = (meta.patrols ?? []).map((p) => {
+  const adultIds = adults.map((a) => a.id);
+  const rawMetaPatrols = meta.patrols ?? [];
+  const hasAdultsPatrol = rawMetaPatrols.some(
+    (p) => p.id === "patrol-adults" || p.name.trim().toLowerCase() === "adults"
+  );
+  const patrolsWithAdults = hasAdultsPatrol
+    ? rawMetaPatrols
+    : [
+        ...rawMetaPatrols,
+        {
+          id: "patrol-adults",
+          name: "Adults",
+          patrolLeaderId: null,
+          assistantPatrolLeaderId: null,
+          memberIds: [],
+        },
+      ];
+
+  const cleanedPatrols = patrolsWithAdults.map((p) => {
+    const isAdultsPatrol =
+      p.id === "patrol-adults" || p.name.trim().toLowerCase() === "adults";
+    if (isAdultsPatrol) {
+      return {
+        ...p,
+        name: "Adults",
+        memberIds: adultIds,
+        patrolLeaderId: null,
+        assistantPatrolLeaderId: null,
+      };
+    }
     const filteredMembers = p.memberIds.filter((id) => nonSplIds.has(id));
     const memberSet = new Set(filteredMembers);
     return {
@@ -209,6 +262,7 @@ export async function GET(
 
   return NextResponse.json({
     scouts: scopedScouts,
+    adults,
     patrols: canEditPatrols || patrolsPublished ? cleanedPatrols : [],
     patrolsPublished,
     canEditPatrols,
@@ -342,9 +396,55 @@ export async function PATCH(
         p.id === patrolId ? { ...p, menuItems } : p
       );
     } else if (body.action === "update_gear") {
-      const gearItems = Array.isArray(body.gearItems) ? body.gearItems : [];
+      const nextGearItems = Array.isArray(body.gearItems) ? body.gearItems : [];
+      const prevGearItems = targetPatrol.gearItems ?? [];
+
+      const prevByItem = new Map<string, number>();
+      for (const gi of prevGearItems) {
+        if (gi.itemId) {
+          prevByItem.set(gi.itemId, (prevByItem.get(gi.itemId) ?? 0) + Number(gi.quantity || 0));
+        }
+      }
+      const nextByItem = new Map<string, number>();
+      for (const gi of nextGearItems) {
+        if (gi.itemId) {
+          nextByItem.set(gi.itemId, (nextByItem.get(gi.itemId) ?? 0) + Number(gi.quantity || 0));
+        }
+      }
+
+      const affectedItemIds = Array.from(
+        new Set([...prevByItem.keys(), ...nextByItem.keys()])
+      );
+
+      for (const itemId of affectedItemIds) {
+        const delta = (nextByItem.get(itemId) ?? 0) - (prevByItem.get(itemId) ?? 0);
+        if (delta === 0) continue;
+        const { data: invRow } = await admin
+          .from("inventory_items")
+          .select("id, name, quantity_owned, available_quantity")
+          .eq("id", itemId)
+          .single();
+        if (!invRow) continue;
+        if (delta > 0 && (invRow.available_quantity ?? 0) < delta) {
+          return NextResponse.json(
+            {
+              error: `Only ${invRow.available_quantity ?? 0} unit(s) of ${invRow.name} available.`,
+            },
+            { status: 409 }
+          );
+        }
+        const updatedAvail = Math.max(
+          0,
+          Math.min(invRow.quantity_owned ?? 0, (invRow.available_quantity ?? 0) - delta)
+        );
+        await admin
+          .from("inventory_items")
+          .update({ available_quantity: updatedAvail })
+          .eq("id", itemId);
+      }
+
       meta.patrols = (meta.patrols ?? []).map((p) =>
-        p.id === patrolId ? { ...p, gearItems } : p
+        p.id === patrolId ? { ...p, gearItems: nextGearItems } : p
       );
     } else if (body.action === "update_food_assignments") {
       const foodAssignments = Array.isArray(body.foodAssignments) ? body.foodAssignments : [];
@@ -385,6 +485,27 @@ export async function PATCH(
 
     if (menuErr) {
       return NextResponse.json({ error: menuErr.message }, { status: 500 });
+    }
+
+    if (body.action === "update_gear") {
+      const { data: invRows } = await admin
+        .from("inventory_items")
+        .select("*")
+        .order("name", { ascending: true });
+      const updatedInventory = (invRows ?? [])
+        .filter(
+          (it: { is_archived?: boolean | null; notes?: string | null; available_quantity?: number }) =>
+            !it.is_archived &&
+            !(it.notes ?? "").includes("[ARCHIVED]") &&
+            (it.available_quantity ?? 0) > 0
+        )
+        .map((it: { id: string; name: string; available_quantity: number; quantity_owned: number }) => ({
+          id: it.id,
+          name: it.name,
+          available_quantity: it.available_quantity,
+          quantity_owned: it.quantity_owned,
+        }));
+      return NextResponse.json({ patrols: meta.patrols, inventoryItems: updatedInventory });
     }
 
     return NextResponse.json({ patrols: meta.patrols });

@@ -130,6 +130,15 @@ export async function POST(request: Request) {
       permissionSlipDeadline: deadline,
       summary: String(body.details?.summary ?? input.description ?? ""),
     },
+    patrols: [
+      {
+        id: "patrol-adults",
+        name: "Adults",
+        patrolLeaderId: null,
+        assistantPatrolLeaderId: null,
+        memberIds: [],
+      },
+    ],
   });
 
   const admin = createAdminClient();
