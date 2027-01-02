@@ -245,13 +245,12 @@ export async function PATCH(
       ...p,
       patrolLeaderId:
         p.patrolLeaderId && memberSet.has(p.patrolLeaderId) ? p.patrolLeaderId : null,
-      assistantPatrolLeaderId:
-        p.assistantPatrolLeaderId && memberSet.has(p.assistantPatrolLeaderId)
-          ? p.assistantPatrolLeaderId
-          : null,
+      assistantPatrolLeaderId: null,
     };
   });
+  const shouldPublish = Boolean(body.publish);
   meta.patrols = patrols;
+  meta.patrolsPublished = shouldPublish;
 
   const { error: upErr } = await admin
     .from("outings")
@@ -262,31 +261,35 @@ export async function PATCH(
     return NextResponse.json({ error: upErr.message }, { status: 500 });
   }
 
-  // Sync patrol_name on outing_participants
+  // Sync patrol_name on outing_participants only when published
   await admin
     .from("outing_participants")
     .update({ patrol_name: null })
     .eq("outing_id", outingId)
     .eq("participant_type", "scout");
 
-  for (const p of patrols) {
-    if (p.memberIds.length > 0) {
-      await admin
-        .from("outing_participants")
-        .update({ patrol_name: p.name })
-        .in("id", p.memberIds);
+  if (shouldPublish) {
+    for (const p of patrols) {
+      if (p.memberIds.length > 0) {
+        await admin
+          .from("outing_participants")
+          .update({ patrol_name: p.name })
+          .in("id", p.memberIds);
+      }
     }
-  }
 
-  await syncOutingPatrolsNormalized(admin, outingId, patrols);
+    await syncOutingPatrolsNormalized(admin, outingId, patrols);
+  } else {
+    await syncOutingPatrolsNormalized(admin, outingId, []);
+  }
 
   await recordAuditLog({
     actorId: auth.ctx.user.id,
-    action: "outing.patrols.update",
+    action: shouldPublish ? "outings.patrols.publish" : "outings.patrols.save_draft",
     entityType: "outing",
     entityId: outingId,
-    newValues: { patrolCount: patrols.length },
+    newValues: { patrolCount: patrols.length, published: shouldPublish },
   });
 
-  return NextResponse.json({ patrols });
+  return NextResponse.json({ patrols, patrolsPublished: shouldPublish });
 }
