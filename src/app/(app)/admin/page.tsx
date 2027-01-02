@@ -8,6 +8,7 @@ import type { RoleName } from "@/lib/types";
 import GoogleDrivePage from "../google-drive/page";
 import WhatsAppPage from "../whatsapp/page";
 import SettingsPage from "../settings/page";
+import NewHirePage from "../new-hire/page";
 
 interface AdminUser {
   id: string;
@@ -28,9 +29,10 @@ interface AuditLog {
 
 export default function AdminPage() {
   const [activeTab, setActiveTab] = useState<
-    "users" | "google-drive" | "whatsapp" | "settings"
+    "users" | "new-hire" | "google-drive" | "whatsapp" | "settings"
   >("users");
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
+  const [isScoutmaster, setIsScoutmaster] = useState(false);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [labels, setLabels] = useState<Record<string, string>>({});
   const [logs, setLogs] = useState<AuditLog[]>([]);
@@ -70,9 +72,13 @@ export default function AdminPage() {
     const meRes = await fetch("/api/settings").then((r) => r.json());
     const roles: RoleName[] = meRes.user?.roles ?? [];
     const adminAccess = hasAnyRole(roles, ADMIN_ROLES);
+    const scoutmasterAccess = roles.includes("scoutmaster");
     setIsAdmin(adminAccess);
+    setIsScoutmaster(scoutmasterAccess);
     if (adminAccess) {
       await loadAdminData();
+    } else if (scoutmasterAccess) {
+      setActiveTab("new-hire");
     } else {
       setActiveTab("settings");
     }
@@ -160,6 +166,17 @@ export default function AdminPage() {
             </button>
             <button
               type="button"
+              onClick={() => setActiveTab("new-hire")}
+              className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-all ${
+                activeTab === "new-hire"
+                  ? "bg-white text-emerald-800 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              New Hire
+            </button>
+            <button
+              type="button"
               onClick={() => setActiveTab("google-drive")}
               className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-all ${
                 activeTab === "google-drive"
@@ -193,14 +210,29 @@ export default function AdminPage() {
             </button>
           </>
         )}
+        {!isAdmin && isScoutmaster && (
+          <button
+            type="button"
+            onClick={() => setActiveTab("new-hire")}
+            className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-all ${
+              activeTab === "new-hire"
+                ? "bg-white text-emerald-800 shadow-xs"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            New Hire
+          </button>
+        )}
       </div>
 
       {isAdmin === null ? (
         <div className="text-sm text-slate-500">Loading...</div>
-      ) : !isAdmin ? (
+      ) : !isAdmin && !isScoutmaster ? (
         <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-rose-600">
           Access denied. Administration is restricted to Super Admins and Troop Admins.
         </div>
+      ) : activeTab === "new-hire" ? (
+        <NewHirePage />
       ) : activeTab === "google-drive" ? (
         <GoogleDrivePage />
       ) : activeTab === "whatsapp" ? (

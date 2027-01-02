@@ -36,7 +36,7 @@ const NAV_ITEMS: NavItem[] = [
     label: "New Hire",
     href: "/new-hire",
     icon: UserPlus,
-    roles: ["freshman", "super_admin", "troop_admin", "scoutmaster"],
+    roles: ["freshman"],
   },
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   {
@@ -63,9 +63,9 @@ const NAV_ITEMS: NavItem[] = [
   {
     label: "Administration",
     href: "/admin",
-    matchPrefixes: ["/admin", "/google-drive", "/whatsapp"],
+    matchPrefixes: ["/admin", "/google-drive", "/whatsapp", "/new-hire"],
     icon: ShieldCheck,
-    roles: ADMIN_ROLES,
+    roles: ["super_admin", "troop_admin", "scoutmaster"],
   },
 ];
 
