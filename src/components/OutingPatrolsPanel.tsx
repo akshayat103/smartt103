@@ -503,6 +503,11 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                 {canEdit && <GripVertical className="h-3.5 w-3.5 text-slate-400" />}
                 <div>
                   <span className="font-medium text-slate-900">{s.name}</span>
+                  {s.scout_rank && (
+                    <span className="ml-1.5 rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
+                      {s.scout_rank}
+                    </span>
+                  )}
                   {s.email && (
                     <span className="ml-1.5 text-[11px] text-slate-500">({s.email})</span>
                   )}
@@ -510,10 +515,7 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                 {s.leadership_interest &&
                   s.leadership_interest !== "No" &&
                   s.leadership_interest !== "None at all" && (
-                    <Badge variant="purple">
-                      {s.leadership_interest}
-                      {s.scout_rank ? ` (${s.scout_rank})` : ""}
-                    </Badge>
+                    <Badge variant="purple">{s.leadership_interest}</Badge>
                   )}
                 {canEdit && patrols.length > 0 && (
                   <select
@@ -601,6 +603,7 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                         {members.map((m) => (
                           <option key={m.id} value={m.id}>
                             {m.name}
+                            {m.scout_rank ? ` (${m.scout_rank})` : ""}
                           </option>
                         ))}
                       </select>
@@ -633,6 +636,11 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                           {canEdit && <GripVertical className="h-3.5 w-3.5 text-slate-400" />}
                           <div>
                             <span className="font-medium text-slate-900">{m.name}</span>
+                            {m.scout_rank && (
+                              <span className="ml-1.5 rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
+                                {m.scout_rank}
+                              </span>
+                            )}
                             {m.email && (
                               <span className="ml-1.5 text-[11px] text-slate-500">
                                 ({m.email})
