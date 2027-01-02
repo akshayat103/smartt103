@@ -24,6 +24,7 @@ interface NewHireProgressRow {
   email: string;
   status: string;
   completedIds: string[];
+  driveLink?: string;
   updatedAt: string | null;
 }
 
@@ -31,6 +32,7 @@ export default function NewHirePage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [completedIds, setCompletedIds] = useState<string[]>([]);
+  const [driveLink, setDriveLink] = useState("");
   const [canReviewNewHires, setCanReviewNewHires] = useState(false);
   const [newHires, setNewHires] = useState<NewHireProgressRow[]>([]);
   const [selectedHireId, setSelectedHireId] = useState<string | null>(null);
@@ -49,6 +51,7 @@ export default function NewHirePage() {
     const data = await res.json();
     if (res.ok) {
       setCompletedIds(data.completedIds ?? []);
+      setDriveLink(typeof data.driveLink === "string" ? data.driveLink : "");
       setCanReviewNewHires(Boolean(data.canReviewNewHires));
       const list: NewHireProgressRow[] = data.newHires ?? [];
       setNewHires(list);
@@ -67,26 +70,40 @@ export default function NewHirePage() {
     setExpandedSections((prev) => ({ ...prev, [secId]: !prev[secId] }));
   }
 
-  async function toggleStep(stepId: string) {
-    const next = completedIds.includes(stepId)
-      ? completedIds.filter((id) => id !== stepId)
-      : [...completedIds, stepId];
-    setCompletedIds(next);
+  async function saveProgress(nextCompletedIds: string[], nextDriveLink: string) {
     setSaving(true);
     setError(null);
     setNotice(null);
     const res = await fetch("/api/new-hire", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ completedIds: next }),
+      body: JSON.stringify({
+        completedIds: nextCompletedIds,
+        driveLink: nextDriveLink,
+      }),
     });
     const data = await res.json().catch(() => ({}));
     setSaving(false);
     if (!res.ok) {
       setError(data.error || "Failed to save progress");
-      return;
+      return false;
     }
     setNotice("Progress saved!");
+    return true;
+  }
+
+  async function toggleStep(stepId: string) {
+    const isChecking = !completedIds.includes(stepId);
+    if (stepId === "drive_1_setup" && isChecking && !driveLink.trim()) {
+      setError("Please paste your Google Drive folder link before checking this step.");
+      setNotice(null);
+      return;
+    }
+    const next = isChecking
+      ? [...completedIds, stepId]
+      : completedIds.filter((id) => id !== stepId);
+    setCompletedIds(next);
+    await saveProgress(next, driveLink);
   }
 
   if (loading) {
@@ -211,6 +228,16 @@ export default function NewHirePage() {
                         {selectedHire.updatedAt &&
                           ` • Last updated ${new Date(selectedHire.updatedAt).toLocaleString()}`}
                       </p>
+                      {selectedHire.driveLink && (
+                        <a
+                          href={selectedHire.driveLink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:underline"
+                        >
+                          Google Drive Folder <ExternalLink className="h-3 w-3" />
+                        </a>
+                      )}
                     </div>
                     <Badge
                       variant={
@@ -418,6 +445,37 @@ export default function NewHirePage() {
                           </div>
                           {st.details && (
                             <p className="text-xs text-slate-600 leading-relaxed">{st.details}</p>
+                          )}
+                          {st.id === "drive_1_setup" && (
+                            <div
+                              className="mt-2 flex flex-wrap items-center gap-2"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <input
+                                type="url"
+                                value={driveLink}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setDriveLink(val);
+                                  if (!val.trim() && completedIds.includes("drive_1_setup")) {
+                                    const unchecked = completedIds.filter(
+                                      (id) => id !== "drive_1_setup"
+                                    );
+                                    setCompletedIds(unchecked);
+                                  }
+                                }}
+                                placeholder="Paste your Google Drive folder link (https://drive.google.com/...) *"
+                                className="flex-1 min-w-[260px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none"
+                              />
+                              <button
+                                type="button"
+                                disabled={saving || !driveLink.trim()}
+                                onClick={() => saveProgress(completedIds, driveLink)}
+                                className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+                              >
+                                Save Link
+                              </button>
+                            </div>
                           )}
                           {st.recommendedFileName && (
                             <p className="inline-flex flex-wrap items-center gap-1.5 rounded bg-sky-50 px-2.5 py-1 text-xs text-sky-900 border border-sky-200">

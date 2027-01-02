@@ -24,6 +24,7 @@ export async function GET() {
   const prefs = (auth.ctx.user.dashboard_preferences ?? {}) as Record<string, unknown>;
   const progress = (prefs.new_hire_progress ?? {}) as {
     completedIds?: string[];
+    driveLink?: string;
     updatedAt?: string;
   };
 
@@ -33,6 +34,7 @@ export async function GET() {
     email: string;
     status: string;
     completedIds: string[];
+    driveLink: string;
     updatedAt: string | null;
   }> = [];
 
@@ -57,6 +59,7 @@ export async function GET() {
         const uPrefs = (u.dashboard_preferences ?? {}) as Record<string, unknown>;
         const uProg = (uPrefs.new_hire_progress ?? {}) as {
           completedIds?: string[];
+          driveLink?: string;
           updatedAt?: string;
         };
         return {
@@ -65,6 +68,7 @@ export async function GET() {
           email: u.email,
           status: u.status,
           completedIds: Array.isArray(uProg.completedIds) ? uProg.completedIds : [],
+          driveLink: typeof uProg.driveLink === "string" ? uProg.driveLink : "",
           updatedAt: uProg.updatedAt ?? null,
         };
       });
@@ -73,6 +77,7 @@ export async function GET() {
 
   return NextResponse.json({
     completedIds: Array.isArray(progress.completedIds) ? progress.completedIds : [],
+    driveLink: typeof progress.driveLink === "string" ? progress.driveLink : "",
     updatedAt: progress.updatedAt ?? null,
     canReviewNewHires,
     isFreshmanView,
@@ -98,12 +103,28 @@ export async function PATCH(request: Request) {
     .single();
 
   const existingPrefs = ((current?.dashboard_preferences ?? {}) as Record<string, unknown>) || {};
+  const prevProg = (existingPrefs.new_hire_progress ?? {}) as { driveLink?: string };
+  const driveLink =
+    typeof body.driveLink === "string"
+      ? body.driveLink.trim()
+      : typeof prevProg.driveLink === "string"
+        ? prevProg.driveLink
+        : "";
+
+  if (completedIds.includes("drive_1_setup") && !driveLink) {
+    return NextResponse.json(
+      { error: "Please enter your Google Drive folder link before checking this step." },
+      { status: 400 }
+    );
+  }
+
   const updatedAt = new Date().toISOString();
 
   const nextPrefs = {
     ...existingPrefs,
     new_hire_progress: {
       completedIds,
+      driveLink,
       updatedAt,
     },
   };
@@ -117,5 +138,5 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  return NextResponse.json({ completedIds, updatedAt });
+  return NextResponse.json({ completedIds, driveLink, updatedAt });
 }
