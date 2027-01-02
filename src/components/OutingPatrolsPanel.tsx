@@ -42,6 +42,7 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
   const [canEdit, setCanEdit] = useState(false);
   const [currentUserEmail, setCurrentUserEmail] = useState("");
   const [currentUserName, setCurrentUserName] = useState("");
+  const [outingEndDate, setOutingEndDate] = useState("");
   const [menuExpandedByPatrol, setMenuExpandedByPatrol] = useState<Record<string, boolean>>({});
   const [menuDraftByPatrol, setMenuDraftByPatrol] = useState<
     Record<string, { category: "Dinner" | "Breakfast"; itemName: string }>
@@ -82,6 +83,7 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
       setCanEdit(Boolean(data.canEditPatrols));
       setCurrentUserEmail(String(data.currentUserEmail ?? "").trim().toLowerCase());
       setCurrentUserName(String(data.currentUserName ?? "").trim());
+      setOutingEndDate(String(data.endDate ?? ""));
       setRsvpEnabled(Boolean(data.rsvpEnabled));
     }
     setLoading(false);
@@ -662,6 +664,82 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
               .filter((s): s is ScoutOption => Boolean(s));
             const plName = p.patrolLeaderId ? scoutMap.get(p.patrolLeaderId)?.name : null;
 
+            // Compute patrol warnings for header
+            const todayStr = new Date().toISOString().slice(0, 10);
+            const isAfterOuting = Boolean(outingEndDate && todayStr > outingEndDate);
+            const pMenuItems = p.menuItems ?? [];
+            const pIngAssignments = p.ingredientAssignments ?? [];
+            const pScoutPurchases = p.scoutPurchases ?? {};
+            const pSettlements = p.paymentSettlements ?? [];
+
+            const distinctIngKeys = new Set<string>();
+            for (const mi of pMenuItems) {
+              for (const ing of mi.ingredients ?? []) {
+                const clean = ing.trim().toLowerCase();
+                if (clean) distinctIngKeys.add(clean);
+              }
+            }
+            const assignedIngKeys = new Set(
+              pIngAssignments.map((ia) => ia.ingredient.trim().toLowerCase())
+            );
+            const unassignedIngCount = Array.from(distinctIngKeys).filter(
+              (k) => !assignedIngKeys.has(k)
+            ).length;
+            const unpurchasedCount = pIngAssignments.filter((ia) => !ia.purchased).length;
+
+            const pTotalSpent = members.reduce((sum, m) => {
+              const sp = pScoutPurchases[m.id];
+              const amt = sp?.hasPriceEntered && sp.amountSpent ? Number(sp.amountSpent) : 0;
+              return sum + (Number.isFinite(amt) ? amt : 0);
+            }, 0);
+            const pPayees = members.filter((m) => {
+              const sp = pScoutPurchases[m.id];
+              return Boolean(sp?.hasPriceEntered && Number(sp.amountSpent ?? 0) > 0);
+            });
+            let pTotalPairs = 0;
+            let pCompletedPairs = 0;
+            if (pPayees.length > 0 && members.length > 1) {
+              for (const payee of pPayees) {
+                for (const payer of members) {
+                  if (payer.id === payee.id) continue;
+                  pTotalPairs += 1;
+                  const match = pSettlements.find(
+                    (ps) => ps.payerScoutId === payer.id && ps.payeeScoutId === payee.id
+                  );
+                  if (match?.paid && match?.confirmed) pCompletedPairs += 1;
+                }
+              }
+            }
+
+            const patrolWarnings: Array<{ label: string; variant: "red" | "amber" }> = [];
+            if (!isAfterOuting) {
+              if (pMenuItems.length === 0) {
+                patrolWarnings.push({ label: "Menu not selected", variant: "amber" });
+              }
+              if (distinctIngKeys.size > 0 && unassignedIngCount > 0) {
+                patrolWarnings.push({
+                  label: `Ingredients not assigned (${unassignedIngCount})`,
+                  variant: "amber",
+                });
+              }
+              if (pIngAssignments.length > 0 && unpurchasedCount > 0) {
+                patrolWarnings.push({
+                  label: `Items not purchased (${unpurchasedCount})`,
+                  variant: "amber",
+                });
+              }
+            } else {
+              if (members.length > 0 && pTotalSpent <= 0) {
+                patrolWarnings.push({ label: "Expenses not added", variant: "red" });
+              }
+              if (pTotalPairs > 0 && pCompletedPairs < pTotalPairs) {
+                patrolWarnings.push({
+                  label: `Expenses not settled (${pTotalPairs - pCompletedPairs} of ${pTotalPairs} pending)`,
+                  variant: "red",
+                });
+              }
+            }
+
             return (
               <div
                 key={p.id}
@@ -676,17 +754,24 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                 }}
                 className="rounded-xl border-2 border-slate-200 bg-white p-5 shadow-xs space-y-4 transition hover:border-emerald-300"
               >
-                <div className="flex items-center justify-between gap-2">
-                  {canEdit ? (
-                    <input
-                      type="text"
-                      value={p.name}
-                      onChange={(e) => updatePatrol(p.id, { name: e.target.value })}
-                      className="font-bold text-slate-900 rounded border border-transparent px-1.5 py-0.5 hover:border-slate-300 focus:border-emerald-600 focus:outline-none"
-                    />
-                  ) : (
-                    <h4 className="font-bold text-slate-900">{p.name}</h4>
-                  )}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {canEdit ? (
+                      <input
+                        type="text"
+                        value={p.name}
+                        onChange={(e) => updatePatrol(p.id, { name: e.target.value })}
+                        className="font-bold text-slate-900 rounded border border-transparent px-1.5 py-0.5 hover:border-slate-300 focus:border-emerald-600 focus:outline-none"
+                      />
+                    ) : (
+                      <h4 className="font-bold text-slate-900">{p.name}</h4>
+                    )}
+                    {patrolWarnings.map((w) => (
+                      <Badge key={w.label} variant={w.variant}>
+                        {w.label}
+                      </Badge>
+                    ))}
+                  </div>
                   <Badge variant="slate">{members.length} Scouts</Badge>
                 </div>
 
@@ -1160,17 +1245,6 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                                     <strong>Equal Share ({members.length} scouts):</strong> ${perScoutShare.toFixed(2)} / scout
                                   </span>
                                 </div>
-                                {totalPairs > 0 && (
-                                  <span
-                                    className={`font-semibold ${
-                                      hasPendingSettlement ? "text-rose-700" : "text-emerald-800"
-                                    }`}
-                                  >
-                                    {hasPendingSettlement
-                                      ? `Settlement Not Complete (${totalPairs - completedPairs} of ${totalPairs} pending)`
-                                      : "Settlement Complete"}
-                                  </span>
-                                )}
                               </div>
                             );
                           })()}

@@ -26,7 +26,7 @@ export async function GET(
 
   const { data: outing, error } = await admin
     .from("outings")
-    .select("id, notes")
+    .select("id, notes, start_date, end_date")
     .eq("id", outingId)
     .single();
 
@@ -195,6 +195,8 @@ export async function GET(
     canEditPatrols,
     currentUserEmail,
     currentUserName: auth.ctx.user.full_name ?? "",
+    startDate: outing.start_date ?? "",
+    endDate: outing.end_date ?? "",
     rsvpEnabled: meta.rsvpForm.enabled,
   });
 }
