@@ -88,6 +88,7 @@ export function OutingRsvpPanel({
   const [rsvpStatus, setRsvpStatus] = useState<"confirmed" | "declined">("confirmed");
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [currentStep, setCurrentStep] = useState(0);
+  const [hasDietaryByField, setHasDietaryByField] = useState<Record<string, boolean>>({});
   const [submitting, setSubmitting] = useState(false);
 
   // Drag-and-drop state
@@ -133,8 +134,15 @@ export function OutingRsvpPanel({
         if (!parsed.dietary_restrictions) parsed.dietary_restrictions = "No";
         if (!parsed.leadership_role) parsed.leadership_role = "None at all";
         if (!parsed.parents_email && data.userEmail) parsed.parents_email = data.userEmail;
+        const dietVal = (parsed.dietary_restrictions ?? "").trim();
+        setHasDietaryByField({
+          dietary_restrictions: Boolean(
+            dietVal && dietVal.toLowerCase() !== "no" && dietVal.toLowerCase() !== "none"
+          ),
+        });
         setAnswers(parsed);
       } else if (mine.length === 0) {
+        setHasDietaryByField({});
         setAnswers((prev) => ({
           dietary_restrictions: "No",
           leadership_role: "None at all",
@@ -223,6 +231,7 @@ export function OutingRsvpPanel({
     setEditingResponseId(null);
     setParticipantType("scout");
     setRsvpStatus("confirmed");
+    setHasDietaryByField({});
     setAnswers(prefilled);
     setCurrentStep(0);
     await load(true);
@@ -235,7 +244,14 @@ export function OutingRsvpPanel({
     setEditingResponseId(row.id);
     setParticipantType(row.participant_type ?? "scout");
     setRsvpStatus(row.rsvp_status === "declined" ? "declined" : "confirmed");
-    setAnswers(parseAnswers(row.role));
+    const parsed = parseAnswers(row.role);
+    const dietVal = (parsed.dietary_restrictions ?? "").trim();
+    setHasDietaryByField({
+      dietary_restrictions: Boolean(
+        dietVal && dietVal.toLowerCase() !== "no" && dietVal.toLowerCase() !== "none"
+      ),
+    });
+    setAnswers(parsed);
     setCurrentStep(0);
   }
 
@@ -245,6 +261,7 @@ export function OutingRsvpPanel({
     setEditingResponseId(null);
     setParticipantType("scout");
     setRsvpStatus("confirmed");
+    setHasDietaryByField({});
 
     // Pre-fill shared parent, vehicle, emergency & permission fields from first RSVP
     const base = myResponses[0] ? parseAnswers(myResponses[0].role) : {};
@@ -582,6 +599,15 @@ export function OutingRsvpPanel({
       for (const f of pageFields) {
         if (!isFieldVisible(f)) continue;
         const val = (answers[f.id] ?? "").trim();
+        const isDietField =
+          f.id === "dietary_restrictions" ||
+          f.label.toLowerCase().includes("dietary restrictions");
+        if (isDietField) {
+          if (hasDietaryByField[f.id] && (!val || val.toLowerCase() === "no")) {
+            return "Please enter the scout's dietary restriction details.";
+          }
+          continue;
+        }
         if (isFieldRequired(f) && !val) {
           return `Please fill out "${f.label}".`;
         }
@@ -742,6 +768,53 @@ export function OutingRsvpPanel({
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {activePageFinal.fields.filter(isFieldVisible).map((field) => {
+            const isDietField =
+              field.id === "dietary_restrictions" ||
+              field.label.toLowerCase().includes("dietary restrictions");
+            if (isDietField) {
+              const checked = Boolean(hasDietaryByField[field.id]);
+              return (
+                <div key={field.id} className="sm:col-span-2 space-y-2">
+                  <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(e) => {
+                        const isChecked = e.target.checked;
+                        setHasDietaryByField((prev) => ({
+                          ...prev,
+                          [field.id]: isChecked,
+                        }));
+                        setAnswers((prev) => ({
+                          ...prev,
+                          [field.id]: isChecked
+                            ? prev[field.id] && prev[field.id].toLowerCase() !== "no"
+                              ? prev[field.id]
+                              : ""
+                            : "No",
+                        }));
+                      }}
+                    />
+                    <span>Does the scout have any dietary restrictions?</span>
+                  </label>
+                  <input
+                    type="text"
+                    disabled={!checked}
+                    required={checked}
+                    placeholder={
+                      checked
+                        ? "Enter dietary restriction details (e.g. Vegetarian, Peanut allergy)..."
+                        : "Check the box above if the scout has dietary restrictions"
+                    }
+                    value={checked ? (answers[field.id] ?? "") : ""}
+                    onChange={(e) =>
+                      setAnswers((prev) => ({ ...prev, [field.id]: e.target.value }))
+                    }
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-100 disabled:text-slate-400"
+                  />
+                </div>
+              );
+            }
             const required = isFieldRequired(field);
             return (
             <div

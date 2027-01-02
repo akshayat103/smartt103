@@ -826,8 +826,25 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                         </span>
                       </button>
 
-                      {menuExpanded && (
+                      {menuExpanded && (() => {
+                        const membersWithDietary = members.filter((m) => {
+                          const d = (m.dietary_restrictions ?? "").trim().toLowerCase();
+                          return Boolean(d) && d !== "no" && d !== "none" && d !== "n/a";
+                        });
+                        return (
                         <div className="mt-3 space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-xs">
+                          {membersWithDietary.length > 0 && (
+                            <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-900">
+                              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" />
+                              <div>
+                                <strong>Dietary Restriction Alert:</strong>{" "}
+                                {membersWithDietary
+                                  .map((m) => `${m.name} (${m.dietary_restrictions})`)
+                                  .join(", ")}
+                                . Please choose menu items that accommodate these restrictions.
+                              </div>
+                            </div>
+                          )}
                           {canEditMenu && (
                             <div className="space-y-2.5 rounded-lg border border-slate-200 bg-white p-3">
                               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -963,7 +980,8 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                             </div>
                           )}
                         </div>
-                      )}
+                        );
+                      })()}
                     </div>
                   );
                 })()}

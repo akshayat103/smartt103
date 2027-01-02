@@ -369,10 +369,10 @@ export const DEFAULT_RSVP_FIELDS: RsvpField[] = [
   },
   {
     id: "dietary_restrictions",
-    label: "Does the scout have any dietary restrictions? (Please say no if none)",
+    label: "Does the scout have any dietary restrictions?",
     type: "text",
-    required: true,
-    placeholder: "No",
+    required: false,
+    placeholder: "Enter dietary restriction details (e.g. Vegetarian, Peanut allergy)",
   },
   {
     id: "sec_transportation",
