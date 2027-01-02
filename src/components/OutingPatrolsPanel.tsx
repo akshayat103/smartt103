@@ -10,6 +10,7 @@ import {
   ChevronDown,
   ChevronRight,
   UtensilsCrossed,
+  Tent,
   Plus,
   Trash2,
 } from "lucide-react";
@@ -17,6 +18,7 @@ import { Badge } from "@/components/ui";
 import {
   PATROL_MENU_OPTIONS,
   type ActionAudit,
+  type PatrolGearItem,
   type PatrolGroup,
   type PatrolIngredientAssignment,
   type PatrolMenuItem,
@@ -48,6 +50,14 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
     Record<string, { category: "Dinner" | "Breakfast"; itemName: string }>
   >({});
   const [savingMenuPatrolId, setSavingMenuPatrolId] = useState<string | null>(null);
+  const [inventoryItems, setInventoryItems] = useState<
+    Array<{ id: string; name: string; available_quantity: number; quantity_owned: number }>
+  >([]);
+  const [gearExpandedByPatrol, setGearExpandedByPatrol] = useState<Record<string, boolean>>({});
+  const [gearDraftByPatrol, setGearDraftByPatrol] = useState<
+    Record<string, { itemId: string; quantity: number }>
+  >({});
+  const [savingGearPatrolId, setSavingGearPatrolId] = useState<string | null>(null);
   const [assignmentsExpandedByPatrol, setAssignmentsExpandedByPatrol] = useState<
     Record<string, boolean>
   >({});
@@ -84,6 +94,7 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
       setCurrentUserEmail(String(data.currentUserEmail ?? "").trim().toLowerCase());
       setCurrentUserName(String(data.currentUserName ?? "").trim());
       setOutingEndDate(String(data.endDate ?? ""));
+      setInventoryItems(data.inventoryItems ?? []);
       setRsvpEnabled(Boolean(data.rsvpEnabled));
     }
     setLoading(false);
@@ -201,6 +212,29 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
     }
     updatePatrol(patrolId, { menuItems: nextMenuItems });
     setNotice("Patrol menu saved!");
+  }
+
+  async function savePatrolGear(patrolId: string, nextGearItems: PatrolGearItem[]) {
+    setSavingGearPatrolId(patrolId);
+    setError(null);
+    setNotice(null);
+    const res = await fetch(`/api/outings/${outingId}/patrols`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "update_gear",
+        patrolId,
+        gearItems: nextGearItems,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setSavingGearPatrolId(null);
+    if (!res.ok) {
+      setError(data.error || "Failed to save patrol gear");
+      return;
+    }
+    updatePatrol(patrolId, { gearItems: nextGearItems });
+    setNotice("Patrol gear saved!");
   }
 
   function makeAudit(): ActionAudit {
@@ -1067,6 +1101,169 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                         </div>
                         );
                       })()}
+                    </div>
+                  );
+                })()}
+
+                {/* Collapsible Patrol Gear Section */}
+                {(() => {
+                  const plScout = p.patrolLeaderId ? scoutMap.get(p.patrolLeaderId) : null;
+                  const isThisPatrolLeader = Boolean(
+                    currentUserEmail &&
+                      plScout?.email &&
+                      plScout.email.trim().toLowerCase() === currentUserEmail
+                  );
+                  const canEditGear = canEdit || isThisPatrolLeader;
+                  const gearExpanded = Boolean(gearExpandedByPatrol[p.id]);
+                  const gearItems = p.gearItems ?? [];
+                  const gDraft = gearDraftByPatrol[p.id] ?? { itemId: "", quantity: 1 };
+                  const selectedInvItem = inventoryItems.find((it) => it.id === gDraft.itemId);
+
+                  return (
+                    <div className="border-t border-slate-100 pt-3">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setGearExpandedByPatrol((prev) => ({
+                            ...prev,
+                            [p.id]: !prev[p.id],
+                          }))
+                        }
+                        className="flex w-full items-center justify-between text-left text-xs font-semibold text-slate-800 hover:text-emerald-800"
+                      >
+                        <span className="flex items-center gap-2">
+                          {gearExpanded ? (
+                            <ChevronDown className="h-4 w-4 text-slate-400" />
+                          ) : (
+                            <ChevronRight className="h-4 w-4 text-slate-400" />
+                          )}
+                          <Tent className="h-3.5 w-3.5 text-emerald-700" />
+                          <span>Gear ({gearItems.length})</span>
+                        </span>
+                        <span className="text-[11px] font-medium text-slate-500">
+                          {gearExpanded ? "Hide" : "Show"}
+                        </span>
+                      </button>
+
+                      {gearExpanded && (
+                        <div className="mt-3 space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-xs">
+                          {canEditGear && (
+                            <div className="flex flex-wrap items-end gap-2 rounded-lg border border-slate-200 bg-white p-3">
+                              <div className="flex-1 min-w-[200px]">
+                                <label className="block text-[11px] font-medium text-slate-600">
+                                  Equipment (Inventory)
+                                </label>
+                                <select
+                                  value={gDraft.itemId}
+                                  onChange={(e) => {
+                                    const nextId = e.target.value;
+                                    const nextInv = inventoryItems.find((it) => it.id === nextId);
+                                    setGearDraftByPatrol((prev) => ({
+                                      ...prev,
+                                      [p.id]: {
+                                        itemId: nextId,
+                                        quantity: nextInv
+                                          ? Math.min(Math.max(1, gDraft.quantity), nextInv.available_quantity)
+                                          : 1,
+                                      },
+                                    }));
+                                  }}
+                                  className="mt-1 w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                                >
+                                  <option value="">Select equipment...</option>
+                                  {inventoryItems.map((it) => (
+                                    <option key={it.id} value={it.id}>
+                                      {it.name} (Available: {it.available_quantity} / {it.quantity_owned})
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div className="w-24">
+                                <label className="block text-[11px] font-medium text-slate-600">
+                                  Quantity
+                                </label>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={selectedInvItem ? selectedInvItem.available_quantity : undefined}
+                                  value={gDraft.quantity}
+                                  onChange={(e) => {
+                                    const val = Math.max(1, Number(e.target.value) || 1);
+                                    const clamped = selectedInvItem
+                                      ? Math.min(val, selectedInvItem.available_quantity)
+                                      : val;
+                                    setGearDraftByPatrol((prev) => ({
+                                      ...prev,
+                                      [p.id]: { ...gDraft, quantity: clamped },
+                                    }));
+                                  }}
+                                  className="mt-1 w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs"
+                                />
+                              </div>
+                              <button
+                                type="button"
+                                disabled={!selectedInvItem || savingGearPatrolId === p.id}
+                                onClick={() => {
+                                  if (!selectedInvItem) return;
+                                  const nextItem: PatrolGearItem = {
+                                    id: `gear-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                                    itemId: selectedInvItem.id,
+                                    itemName: selectedInvItem.name,
+                                    quantity: gDraft.quantity,
+                                  };
+                                  savePatrolGear(p.id, [...gearItems, nextItem]);
+                                  setGearDraftByPatrol((prev) => ({
+                                    ...prev,
+                                    [p.id]: { itemId: "", quantity: 1 },
+                                  }));
+                                }}
+                                className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+                              >
+                                <Plus className="h-3.5 w-3.5" />
+                                {savingGearPatrolId === p.id ? "Saving..." : "Add & Save Gear"}
+                              </button>
+                            </div>
+                          )}
+
+                          {gearItems.length === 0 ? (
+                            <p className="text-xs italic text-slate-500">
+                              No gear selected for this patrol yet.
+                            </p>
+                          ) : (
+                            <div className="space-y-1.5">
+                              {gearItems.map((gi) => (
+                                <div
+                                  key={gi.id}
+                                  className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2"
+                                >
+                                  <div className="flex items-center gap-2">
+                                    <span className="font-semibold text-slate-900">
+                                      {gi.itemName}
+                                    </span>
+                                    <Badge variant="slate">Qty: {gi.quantity}</Badge>
+                                  </div>
+                                  {canEditGear && (
+                                    <button
+                                      type="button"
+                                      disabled={savingGearPatrolId === p.id}
+                                      onClick={() =>
+                                        savePatrolGear(
+                                          p.id,
+                                          gearItems.filter((x) => x.id !== gi.id)
+                                        )
+                                      }
+                                      className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                                      title="Remove gear item"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   );
                 })()}

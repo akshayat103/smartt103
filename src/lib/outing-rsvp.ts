@@ -195,6 +195,13 @@ export interface PatrolPaymentSettlement {
   confirmedBy?: ActionAudit | null;
 }
 
+export interface PatrolGearItem {
+  id: string;
+  itemId: string;
+  itemName: string;
+  quantity: number;
+}
+
 export interface PatrolGroup {
   id: string;
   name: string;
@@ -202,6 +209,7 @@ export interface PatrolGroup {
   assistantPatrolLeaderId: string | null;
   memberIds: string[];
   menuItems?: PatrolMenuItem[];
+  gearItems?: PatrolGearItem[];
   foodAssignments?: PatrolFoodAssignment[];
   ingredientAssignments?: PatrolIngredientAssignment[];
   scoutPurchases?: Record<string, PatrolScoutPurchaseInfo>;

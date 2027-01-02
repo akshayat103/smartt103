@@ -188,6 +188,25 @@ export async function GET(
       canEditPatrols || myPlPatrolMemberIds.has(s.id) ? s.dietary_restrictions : "",
   }));
 
+  const { data: invRows } = await admin
+    .from("inventory_items")
+    .select("*")
+    .order("name", { ascending: true });
+
+  const inventoryItems = (invRows ?? [])
+    .filter(
+      (it: { is_archived?: boolean | null; notes?: string | null; available_quantity?: number }) =>
+        !it.is_archived &&
+        !(it.notes ?? "").includes("[ARCHIVED]") &&
+        (it.available_quantity ?? 0) > 0
+    )
+    .map((it: { id: string; name: string; available_quantity: number; quantity_owned: number }) => ({
+      id: it.id,
+      name: it.name,
+      available_quantity: it.available_quantity,
+      quantity_owned: it.quantity_owned,
+    }));
+
   return NextResponse.json({
     scouts: scopedScouts,
     patrols: canEditPatrols || patrolsPublished ? cleanedPatrols : [],
@@ -197,6 +216,7 @@ export async function GET(
     currentUserName: auth.ctx.user.full_name ?? "",
     startDate: outing.start_date ?? "",
     endDate: outing.end_date ?? "",
+    inventoryItems,
     rsvpEnabled: meta.rsvpForm.enabled,
   });
 }
@@ -263,6 +283,7 @@ export async function PATCH(
   // Allow Patrol Leader or patrol members (for their own checkboxes/prices/payments) to save assignments
   if (
     body.action === "update_menu" ||
+    body.action === "update_gear" ||
     body.action === "update_food_assignments" ||
     body.action === "update_assignments"
   ) {
@@ -319,6 +340,11 @@ export async function PATCH(
       const menuItems = Array.isArray(body.menuItems) ? body.menuItems : [];
       meta.patrols = (meta.patrols ?? []).map((p) =>
         p.id === patrolId ? { ...p, menuItems } : p
+      );
+    } else if (body.action === "update_gear") {
+      const gearItems = Array.isArray(body.gearItems) ? body.gearItems : [];
+      meta.patrols = (meta.patrols ?? []).map((p) =>
+        p.id === patrolId ? { ...p, gearItems } : p
       );
     } else if (body.action === "update_food_assignments") {
       const foodAssignments = Array.isArray(body.foodAssignments) ? body.foodAssignments : [];
