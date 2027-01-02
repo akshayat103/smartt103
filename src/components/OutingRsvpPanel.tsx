@@ -797,21 +797,18 @@ export function OutingRsvpPanel({
                     />
                     <span>Does the scout have any dietary restrictions?</span>
                   </label>
-                  <input
-                    type="text"
-                    disabled={!checked}
-                    required={checked}
-                    placeholder={
-                      checked
-                        ? "Enter dietary restriction details (e.g. Vegetarian, Peanut allergy)..."
-                        : "Check the box above if the scout has dietary restrictions"
-                    }
-                    value={checked ? (answers[field.id] ?? "") : ""}
-                    onChange={(e) =>
-                      setAnswers((prev) => ({ ...prev, [field.id]: e.target.value }))
-                    }
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-100 disabled:text-slate-400"
-                  />
+                  {checked && (
+                    <input
+                      type="text"
+                      required
+                      placeholder="Enter dietary restriction details (e.g. Vegetarian, Peanut allergy)..."
+                      value={answers[field.id] ?? ""}
+                      onChange={(e) =>
+                        setAnswers((prev) => ({ ...prev, [field.id]: e.target.value }))
+                      }
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  )}
                 </div>
               );
             }
