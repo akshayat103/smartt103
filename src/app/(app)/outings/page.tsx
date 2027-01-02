@@ -62,7 +62,7 @@ export default function OutingsPage() {
     patrol_count: 2,
     expected_attendance: 20,
     spl_user_ids: [] as string[],
-    rsvp_enabled: true,
+    rsvp_enabled: false,
   });
 
   async function loadOutings() {
@@ -101,6 +101,19 @@ export default function OutingsPage() {
       return;
     }
     setShowAdd(false);
+    setForm({
+      name: "",
+      outing_type: "campout",
+      description: "",
+      start_date: "",
+      end_date: "",
+      rsvp_deadline: "",
+      location: "",
+      patrol_count: 2,
+      expected_attendance: 20,
+      spl_user_ids: [],
+      rsvp_enabled: false,
+    });
     loadOutings();
   }
 
@@ -488,37 +501,49 @@ export default function OutingsPage() {
               <div>
                 <label className="block text-xs font-medium text-slate-700">Start Date *</label>
                 <input
+                  key={`start-${showAdd}`}
                   type="date"
                   required
                   value={form.start_date}
-                  onChange={(e) => setForm({ ...form, start_date: e.target.value })}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setForm((prev) => ({ ...prev, start_date: val }));
+                  }}
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700">End Date *</label>
                 <input
+                  key={`end-${showAdd}`}
                   type="date"
                   required
+                  min={form.start_date || undefined}
                   value={form.end_date}
-                  onChange={(e) => setForm({ ...form, end_date: e.target.value })}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setForm((prev) => ({ ...prev, end_date: val }));
+                  }}
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
-              {
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-slate-700">
-                    Interest Form / RSVP Deadline *
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={form.rsvp_deadline}
-                    onChange={(e) => setForm({ ...form, rsvp_deadline: e.target.value })}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-              }
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-slate-700">
+                  Interest Form / RSVP Deadline *
+                </label>
+                <input
+                  key={`deadline-${showAdd}`}
+                  type="date"
+                  required
+                  max={form.start_date || undefined}
+                  value={form.rsvp_deadline}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setForm((prev) => ({ ...prev, rsvp_deadline: val }));
+                  }}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
             </div>
             <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
               <input
