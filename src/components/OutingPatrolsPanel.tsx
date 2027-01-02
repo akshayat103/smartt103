@@ -56,7 +56,7 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
   >([]);
   const [gearExpandedByPatrol, setGearExpandedByPatrol] = useState<Record<string, boolean>>({});
   const [gearDraftByPatrol, setGearDraftByPatrol] = useState<
-    Record<string, { itemId: string; quantity: number }>
+    Record<string, { itemId: string; quantity: string }>
   >({});
   const [savingGearPatrolId, setSavingGearPatrolId] = useState<string | null>(null);
   const [assignmentsExpandedByPatrol, setAssignmentsExpandedByPatrol] = useState<
@@ -1122,7 +1122,7 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                   const canEditGear = canEdit || isThisPatrolLeader;
                   const gearExpanded = Boolean(gearExpandedByPatrol[p.id]);
                   const gearItems = p.gearItems ?? [];
-                  const gDraft = gearDraftByPatrol[p.id] ?? { itemId: "", quantity: 1 };
+                  const gDraft = gearDraftByPatrol[p.id] ?? { itemId: "", quantity: "1" };
                   const selectedInvItem = inventoryItems.find((it) => it.id === gDraft.itemId);
 
                   return (
@@ -1164,13 +1164,15 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                                   onChange={(e) => {
                                     const nextId = e.target.value;
                                     const nextInv = inventoryItems.find((it) => it.id === nextId);
+                                    const curNum = Number(gDraft.quantity) || 1;
+                                    const nextQty = nextInv
+                                      ? String(Math.min(Math.max(1, curNum), nextInv.available_quantity))
+                                      : "1";
                                     setGearDraftByPatrol((prev) => ({
                                       ...prev,
                                       [p.id]: {
                                         itemId: nextId,
-                                        quantity: nextInv
-                                          ? Math.min(Math.max(1, gDraft.quantity), nextInv.available_quantity)
-                                          : 1,
+                                        quantity: nextQty,
                                       },
                                     }));
                                   }}
@@ -1194,13 +1196,22 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                                   max={selectedInvItem ? selectedInvItem.available_quantity : undefined}
                                   value={gDraft.quantity}
                                   onChange={(e) => {
-                                    const val = Math.max(1, Number(e.target.value) || 1);
-                                    const clamped = selectedInvItem
-                                      ? Math.min(val, selectedInvItem.available_quantity)
-                                      : val;
+                                    const raw = e.target.value;
+                                    if (raw === "") {
+                                      setGearDraftByPatrol((prev) => ({
+                                        ...prev,
+                                        [p.id]: { ...gDraft, quantity: "" },
+                                      }));
+                                      return;
+                                    }
+                                    const parsed = parseInt(raw, 10);
+                                    if (Number.isNaN(parsed)) return;
+                                    const maxAvail = selectedInvItem?.available_quantity;
+                                    const nextVal =
+                                      maxAvail && parsed > maxAvail ? maxAvail : Math.max(1, parsed);
                                     setGearDraftByPatrol((prev) => ({
                                       ...prev,
-                                      [p.id]: { ...gDraft, quantity: clamped },
+                                      [p.id]: { ...gDraft, quantity: String(nextVal) },
                                     }));
                                   }}
                                   className="mt-1 w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs"
@@ -1211,16 +1222,20 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                                 disabled={!selectedInvItem || savingGearPatrolId === p.id}
                                 onClick={() => {
                                   if (!selectedInvItem) return;
+                                  const qty = Math.min(
+                                    Math.max(1, parseInt(gDraft.quantity, 10) || 1),
+                                    selectedInvItem.available_quantity
+                                  );
                                   const nextItem: PatrolGearItem = {
                                     id: `gear-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
                                     itemId: selectedInvItem.id,
                                     itemName: selectedInvItem.name,
-                                    quantity: gDraft.quantity,
+                                    quantity: qty,
                                   };
                                   savePatrolGear(p.id, [...gearItems, nextItem]);
                                   setGearDraftByPatrol((prev) => ({
                                     ...prev,
-                                    [p.id]: { itemId: "", quantity: 1 },
+                                    [p.id]: { itemId: "", quantity: "1" },
                                   }));
                                 }}
                                 className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
