@@ -1365,139 +1365,123 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                                           )}
                                         </div>
                                       )}
+
+                                      {sp.hasPriceEntered && Number(sp.amountSpent ?? 0) > 0 && members.length > 1 && (
+                                        <div className="mt-2 space-y-1.5 rounded-md border border-slate-200 bg-slate-50 p-2.5">
+                                          <div className="text-[11px] font-semibold text-slate-700">
+                                            Owed to {m.name} (${(Number(sp.amountSpent ?? 0) / members.length).toFixed(2)} each)
+                                            {sp.paymentDetails ? ` • ${sp.paymentDetails}` : ""}
+                                          </div>
+                                          {members
+                                            .filter((payer) => payer.id !== m.id)
+                                            .map((payer) => {
+                                              const share = Number(sp.amountSpent ?? 0) / members.length;
+                                              const existing = paymentSettlements.find(
+                                                (ps) =>
+                                                  ps.payerScoutId === payer.id &&
+                                                  ps.payeeScoutId === m.id
+                                              );
+                                              const isPayerMe = Boolean(
+                                                currentUserEmail &&
+                                                  payer.email &&
+                                                  payer.email.trim().toLowerCase() === currentUserEmail
+                                              );
+                                              const canMarkPaid = canAssignIngredients || isPayerMe;
+                                              const canConfirmReceived = canAssignIngredients || isMe;
+
+                                              const upsertSettlement = (
+                                                patch: Partial<PatrolPaymentSettlement>
+                                              ) => {
+                                                const others = paymentSettlements.filter(
+                                                  (ps) =>
+                                                    !(
+                                                      ps.payerScoutId === payer.id &&
+                                                      ps.payeeScoutId === m.id
+                                                    )
+                                                );
+                                                const nextRow: PatrolPaymentSettlement = {
+                                                  payerScoutId: payer.id,
+                                                  payeeScoutId: m.id,
+                                                  paid: existing?.paid ?? false,
+                                                  paidBy: existing?.paidBy ?? null,
+                                                  confirmed: existing?.confirmed ?? false,
+                                                  confirmedBy: existing?.confirmedBy ?? null,
+                                                  ...patch,
+                                                };
+                                                savePatrolAssignments(p.id, {
+                                                  paymentSettlements: [...others, nextRow],
+                                                });
+                                              };
+
+                                              return (
+                                                <div
+                                                  key={`${payer.id}->${m.id}`}
+                                                  className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 bg-white px-2.5 py-1.5 text-[11px]"
+                                                >
+                                                  <div>
+                                                    <span className="font-semibold text-slate-900">
+                                                      {payer.name}
+                                                    </span>{" "}
+                                                    owes{" "}
+                                                    <span className="font-semibold text-emerald-800">
+                                                      ${share.toFixed(2)}
+                                                    </span>
+                                                  </div>
+                                                  <div className="flex flex-wrap items-center gap-3">
+                                                    <label
+                                                      title={formatAuditTooltip(existing?.paidBy)}
+                                                      className="inline-flex items-center gap-1.5 cursor-pointer"
+                                                    >
+                                                      <input
+                                                        type="checkbox"
+                                                        checked={Boolean(existing?.paid)}
+                                                        disabled={
+                                                          !canMarkPaid ||
+                                                          savingAssignmentsPatrolId === p.id
+                                                        }
+                                                        onChange={(e) =>
+                                                          upsertSettlement({
+                                                            paid: e.target.checked,
+                                                            paidBy: e.target.checked
+                                                              ? makeAudit()
+                                                              : null,
+                                                          })
+                                                        }
+                                                      />
+                                                      <span>Payment Done</span>
+                                                    </label>
+                                                    <label
+                                                      title={formatAuditTooltip(existing?.confirmedBy)}
+                                                      className="inline-flex items-center gap-1.5 cursor-pointer"
+                                                    >
+                                                      <input
+                                                        type="checkbox"
+                                                        checked={Boolean(existing?.confirmed)}
+                                                        disabled={
+                                                          !canConfirmReceived ||
+                                                          savingAssignmentsPatrolId === p.id
+                                                        }
+                                                        onChange={(e) =>
+                                                          upsertSettlement({
+                                                            confirmed: e.target.checked,
+                                                            confirmedBy: e.target.checked
+                                                              ? makeAudit()
+                                                              : null,
+                                                          })
+                                                        }
+                                                      />
+                                                      <span>Payment Received</span>
+                                                    </label>
+                                                  </div>
+                                                </div>
+                                              );
+                                            })}
+                                        </div>
+                                      )}
                                     </div>
                                   </div>
                                 );
                               })}
-                            </div>
-                          )}
-
-                          {/* Payment Settlements (Payment Done + Confirm Payment Received) */}
-                          {payees.length > 0 && members.length > 1 && (
-                            <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-3">
-                              <h5 className="font-semibold text-slate-800">
-                                Patrol Cost Settlements
-                              </h5>
-                              <div className="space-y-1.5">
-                                {payees.flatMap((payee) => {
-                                  const payeeInfo = scoutPurchases[payee.id];
-                                  const share = Number(payeeInfo?.amountSpent ?? 0) / members.length;
-                                  const isPayeeMe = Boolean(
-                                    currentUserEmail &&
-                                      payee.email &&
-                                      payee.email.trim().toLowerCase() === currentUserEmail
-                                  );
-                                  return members
-                                    .filter((payer) => payer.id !== payee.id)
-                                    .map((payer) => {
-                                      const existing = paymentSettlements.find(
-                                        (ps) =>
-                                          ps.payerScoutId === payer.id &&
-                                          ps.payeeScoutId === payee.id
-                                      );
-                                      const isPayerMe = Boolean(
-                                        currentUserEmail &&
-                                          payer.email &&
-                                          payer.email.trim().toLowerCase() === currentUserEmail
-                                      );
-                                      const canMarkPaid = canAssignIngredients || isPayerMe;
-                                      const canConfirmReceived = canAssignIngredients || isPayeeMe;
-
-                                      const upsertSettlement = (
-                                        patch: Partial<PatrolPaymentSettlement>
-                                      ) => {
-                                        const others = paymentSettlements.filter(
-                                          (ps) =>
-                                            !(
-                                              ps.payerScoutId === payer.id &&
-                                              ps.payeeScoutId === payee.id
-                                            )
-                                        );
-                                        const nextRow: PatrolPaymentSettlement = {
-                                          payerScoutId: payer.id,
-                                          payeeScoutId: payee.id,
-                                          paid: existing?.paid ?? false,
-                                          paidBy: existing?.paidBy ?? null,
-                                          confirmed: existing?.confirmed ?? false,
-                                          confirmedBy: existing?.confirmedBy ?? null,
-                                          ...patch,
-                                        };
-                                        savePatrolAssignments(p.id, {
-                                          paymentSettlements: [...others, nextRow],
-                                        });
-                                      };
-
-                                      return (
-                                        <div
-                                          key={`${payer.id}->${payee.id}`}
-                                          className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-100 bg-slate-50 px-2.5 py-2 text-[11px]"
-                                        >
-                                          <div>
-                                            <span className="font-semibold text-slate-900">
-                                              {payer.name}
-                                            </span>{" "}
-                                            owes{" "}
-                                            <span className="font-semibold text-emerald-800">
-                                              ${share.toFixed(2)}
-                                            </span>{" "}
-                                            to{" "}
-                                            <span className="font-semibold text-slate-900">
-                                              {payee.name}
-                                            </span>
-                                            {payeeInfo?.paymentDetails && (
-                                              <span className="ml-1.5 text-slate-500">
-                                                ({payeeInfo.paymentDetails})
-                                              </span>
-                                            )}
-                                          </div>
-                                          <div className="flex flex-wrap items-center gap-3">
-                                            <label
-                                              title={formatAuditTooltip(existing?.paidBy)}
-                                              className="inline-flex items-center gap-1.5 cursor-pointer"
-                                            >
-                                              <input
-                                                type="checkbox"
-                                                checked={Boolean(existing?.paid)}
-                                                disabled={
-                                                  !canMarkPaid || savingAssignmentsPatrolId === p.id
-                                                }
-                                                onChange={(e) =>
-                                                  upsertSettlement({
-                                                    paid: e.target.checked,
-                                                    paidBy: e.target.checked ? makeAudit() : null,
-                                                  })
-                                                }
-                                              />
-                                              <span>Payment Done</span>
-                                            </label>
-                                            <label
-                                              title={formatAuditTooltip(existing?.confirmedBy)}
-                                              className="inline-flex items-center gap-1.5 cursor-pointer"
-                                            >
-                                              <input
-                                                type="checkbox"
-                                                checked={Boolean(existing?.confirmed)}
-                                                disabled={
-                                                  !canConfirmReceived ||
-                                                  savingAssignmentsPatrolId === p.id
-                                                }
-                                                onChange={(e) =>
-                                                  upsertSettlement({
-                                                    confirmed: e.target.checked,
-                                                    confirmedBy: e.target.checked
-                                                      ? makeAudit()
-                                                      : null,
-                                                  })
-                                                }
-                                              />
-                                              <span>Payment Received</span>
-                                            </label>
-                                          </div>
-                                        </div>
-                                      );
-                                    });
-                                })}
-                              </div>
                             </div>
                           )}
                         </div>
