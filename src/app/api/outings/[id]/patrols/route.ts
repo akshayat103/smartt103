@@ -521,11 +521,37 @@ export async function PATCH(
     );
   }
 
+  const { data: partRows } = await admin
+    .from("outing_participants")
+    .select("id, participant_type")
+    .eq("outing_id", outingId)
+    .eq("rsvp_status", "confirmed");
+
+  const validScoutIds = new Set(
+    (partRows ?? []).filter((r) => r.participant_type === "scout").map((r) => r.id)
+  );
+  const validAdultIds = (partRows ?? [])
+    .filter((r) => r.participant_type === "adult")
+    .map((r) => r.id);
+
   const rawPatrols: PatrolGroup[] = Array.isArray(body.patrols) ? body.patrols : [];
   const patrols: PatrolGroup[] = rawPatrols.map((p) => {
-    const memberSet = new Set(p.memberIds ?? []);
+    const isAdults =
+      p.id === "patrol-adults" || p.name.trim().toLowerCase() === "adults";
+    if (isAdults) {
+      return {
+        ...p,
+        name: "Adults",
+        memberIds: validAdultIds,
+        patrolLeaderId: null,
+        assistantPatrolLeaderId: null,
+      };
+    }
+    const scoutOnlyMembers = (p.memberIds ?? []).filter((id) => validScoutIds.has(id));
+    const memberSet = new Set(scoutOnlyMembers);
     return {
       ...p,
+      memberIds: scoutOnlyMembers,
       patrolLeaderId:
         p.patrolLeaderId && memberSet.has(p.patrolLeaderId) ? p.patrolLeaderId : null,
       assistantPatrolLeaderId: null,

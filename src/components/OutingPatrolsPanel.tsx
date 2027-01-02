@@ -142,10 +142,23 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
   }
 
   function assignScoutToPatrol(scoutId: string, targetPatrolId: string | null) {
+    if (adults.some((a) => a.id === scoutId)) return;
+    if (targetPatrolId) {
+      const target = patrols.find((p) => p.id === targetPatrolId);
+      if (
+        target &&
+        (target.id === "patrol-adults" || target.name.trim().toLowerCase() === "adults")
+      ) {
+        return;
+      }
+    }
     const scout = scouts.find((s) => s.id === scoutId);
     const wantsPl = scout?.leadership_interest.trim().toLowerCase() === "patrol leader";
     setPatrols((prev) =>
       prev.map((p) => {
+        if (p.id === "patrol-adults" || p.name.trim().toLowerCase() === "adults") {
+          return p;
+        }
         const withoutScout = p.memberIds.filter((id) => id !== scoutId);
         const isTarget = p.id === targetPatrolId;
         const nextMembers = isTarget ? [...withoutScout, scoutId] : withoutScout;
@@ -712,11 +725,15 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                     className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[11px]"
                   >
                     <option value="">Move to...</option>
-                    {patrols.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
+                    {patrols
+                      .filter(
+                        (p) => p.id !== "patrol-adults" && p.name.trim().toLowerCase() !== "adults"
+                      )
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
                   </select>
                 )}
               </div>
@@ -825,11 +842,13 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
             return (
               <div
                 key={p.id}
-                onDragOver={(e) => canEdit && e.preventDefault()}
+                onDragOver={(e) => {
+                  if (canEdit && !isAdultsPatrol) e.preventDefault();
+                }}
                 onDrop={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
-                  if (canEdit && dragScoutId) {
+                  if (canEdit && !isAdultsPatrol && dragScoutId) {
                     assignScoutToPatrol(dragScoutId, p.id);
                     setDragScoutId(null);
                   }
@@ -903,15 +922,19 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                     members.map((m) => (
                       <div
                         key={m.id}
-                        draggable={canEdit}
-                        onDragStart={() => setDragScoutId(m.id)}
+                        draggable={canEdit && !isAdultsPatrol}
+                        onDragStart={() => {
+                          if (!isAdultsPatrol) setDragScoutId(m.id);
+                        }}
                         onDragEnd={() => setDragScoutId(null)}
                         className={`flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-1.5 text-xs ${
-                          canEdit ? "cursor-grab active:cursor-grabbing" : ""
+                          canEdit && !isAdultsPatrol ? "cursor-grab active:cursor-grabbing" : ""
                         }`}
                       >
                         <div className="flex items-center gap-2">
-                          {canEdit && <GripVertical className="h-3.5 w-3.5 text-slate-400" />}
+                          {canEdit && !isAdultsPatrol && (
+                            <GripVertical className="h-3.5 w-3.5 text-slate-400" />
+                          )}
                           <div>
                             <span className="font-medium text-slate-900">{m.name}</span>
                             {m.scout_rank && (
@@ -932,7 +955,7 @@ export function OutingPatrolsPanel({ outingId }: { outingId: string }) {
                             <Badge variant="blue">APL</Badge>
                           )}
                         </div>
-                        {canEdit && (
+                        {canEdit && !isAdultsPatrol && (
                           <button
                             type="button"
                             onClick={() => assignScoutToPatrol(m.id, null)}
