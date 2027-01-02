@@ -919,7 +919,7 @@ export default function OutingDetailPage() {
               drivingChoice: ans.attending_driving_choice || "Attending",
               seatBelts: ans.seat_belts || "—",
               vehicle: ans.vehicle_make_model_year || "—",
-              forScout: "Self (Adult RSVP)",
+              forScout: ans.for_scout || "Self (Adult RSVP)",
             });
           }
 

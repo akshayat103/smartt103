@@ -364,6 +364,61 @@ export async function POST(
     saved = data;
   }
 
+  // If a Scout RSVP indicates the guardian/parent will attend, also register them as an adult participant & adult leader candidate
+  if (participantType === "scout" && rsvpStatus === "confirmed") {
+    const drivingChoice = String(answersObj.attending_driving_choice ?? "").trim();
+    const adultWillAttend =
+      drivingChoice.startsWith("Drive and attend") ||
+      drivingChoice.toLowerCase().includes("will attend");
+    const parentName = String(
+      answersObj.parent_signature_name ||
+        answersObj.parent_name ||
+        auth.ctx.user.full_name ||
+        ""
+    ).trim();
+
+    if (adultWillAttend && parentName) {
+      const parentRoleJson = JSON.stringify({
+        answers: {
+          parents_email: answersObj.parents_email || auth.ctx.user.email || "",
+          attending_driving_choice: drivingChoice,
+          seat_belts: answersObj.seat_belts || "",
+          vehicle_make_model_year: answersObj.vehicle_make_model_year || "",
+          for_scout: participantName,
+        },
+        submitted_at: new Date().toISOString(),
+      });
+
+      const { data: existingAdult } = await admin
+        .from("outing_participants")
+        .select("id")
+        .eq("outing_id", outingId)
+        .eq("user_id", auth.ctx.user.id)
+        .eq("participant_type", "adult")
+        .ilike("participant_name", parentName)
+        .maybeSingle();
+
+      if (existingAdult?.id) {
+        await admin
+          .from("outing_participants")
+          .update({
+            rsvp_status: "confirmed",
+            role: parentRoleJson,
+          })
+          .eq("id", existingAdult.id);
+      } else {
+        await admin.from("outing_participants").insert({
+          outing_id: outingId,
+          user_id: auth.ctx.user.id,
+          participant_name: parentName,
+          participant_type: "adult",
+          rsvp_status: "confirmed",
+          role: parentRoleJson,
+        });
+      }
+    }
+  }
+
   await recordAuditLog({
     actorId: auth.ctx.user.id,
     action: "outing.rsvp.submit",
